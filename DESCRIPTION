@@ -1,6 +1,6 @@
 Package: cobin
 Title: Cobin and Micobin Regression Models for Continuous Proportional Data
-Version: 1.0.1.4
+Version: 1.0.1.5
 Authors@R:
   c(person("Changwoo",
            "Lee", 
