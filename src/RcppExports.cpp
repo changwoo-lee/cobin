@@ -10,6 +10,18 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
+// pcobin_spline_cpp
+Rcpp::NumericVector pcobin_spline_cpp(Rcpp::NumericVector q, double theta, int n);
+RcppExport SEXP _cobin_pcobin_spline_cpp(SEXP qSEXP, SEXP thetaSEXP, SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type q(qSEXP);
+    Rcpp::traits::input_parameter< double >::type theta(thetaSEXP);
+    Rcpp::traits::input_parameter< int >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(pcobin_spline_cpp(q, theta, n));
+    return rcpp_result_gen;
+END_RCPP
+}
 // pinvgauss_export
 double pinvgauss_export(double x, double a, double b);
 RcppExport SEXP _cobin_pinvgauss_export(SEXP xSEXP, SEXP aSEXP, SEXP bSEXP) {
@@ -90,6 +102,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
+    {"_cobin_pcobin_spline_cpp", (DL_FUNC) &_cobin_pcobin_spline_cpp, 3},
     {"_cobin_pinvgauss_export", (DL_FUNC) &_cobin_pinvgauss_export, 3},
     {"_cobin_pgig_onehalf_export", (DL_FUNC) &_cobin_pgig_onehalf_export, 3},
     {"_cobin_pgig_negonehalf_export", (DL_FUNC) &_cobin_pgig_negonehalf_export, 3},

@@ -7,11 +7,11 @@
 pcobin(q, theta, lambda)
 }
 \arguments{
-\item{q}{num (length n), between 0 and 1, evaluation point}
+\item{q}{Numeric vector of evaluation points in \eqn{[0, 1]}. Missing values are preserved.}
 
-\item{theta}{scalar, natural parameter}
+\item{theta}{Finite numeric scalar, the natural parameter.}
 
-\item{lambda}{integer, inverse of dispersion parameter}
+\item{lambda}{Positive integer scalar, the inverse dispersion parameter.}
 }
 \value{
 c.d.f. of \eqn{cobin(\theta,\lambda^{-1})}
@@ -23,6 +23,14 @@ Continuous binomial distribution with natural parameter \eqn{\theta} and dispers
 }
 where \eqn{B(\theta) = \log\{(e^\theta - 1)/\theta\}} and \eqn{h(y;\lambda) = \frac{\lambda}{(\lambda-1)!}\sum_{k=0}^{\lambda} (-1)^k {\lambda \choose k} \max(0,\lambda y-k)^{\lambda-1}}.
 When \eqn{\lambda = 1}, it becomes continuous Bernoulli distribution.
+}
+\details{
+The CDF uses nonnegative Bernstein coefficients of the piecewise
+polynomial Irwin--Hall density. Exponential interval integrals are evaluated
+analytically using positive-term series and recurrences, without numerical
+quadrature or a normal approximation. Values at 0 and 1 are exact.
+At extreme tilts, a gamma calculation is used only when the omitted
+truncation probability is below the smallest representable positive double.
 }
 \examples{
 

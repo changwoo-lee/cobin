@@ -7,15 +7,15 @@
 pmicobin(q, theta, psi, r = 2, l_max = 70)
 }
 \arguments{
-\item{q}{num (length n), between 0 and 1, evaluation point}
+\item{q}{Numeric vector of evaluation points in \eqn{[0, 1]}. Missing values are preserved.}
 
-\item{theta}{scalar, natural parameter}
+\item{theta}{Finite numeric scalar, the natural parameter.}
 
-\item{psi}{scalar, dispersion parameter}
+\item{psi}{Numeric scalar in (0, 1], the dispersion parameter.}
 
-\item{r}{(Default 2) This should be always 2 to maintain interpretaton of psi. It is kept for future experiment purposes.}
+\item{r}{Positive finite numeric scalar (default 2). Use 2 to maintain the interpretation of psi.}
 
-\item{l_max}{integer (Default 70), upper bound of lambda.}
+\item{l_max}{Positive integer scalar (default 70), upper bound of lambda.}
 }
 \value{
 c.d.f. of \eqn{micobin(\theta, \psi)}
@@ -26,6 +26,15 @@ Micobin distribution with natural parameter \eqn{\theta} and dispersion \eqn{psi
   Y \sim micobin(\theta, \psi) \iff Y | \lambda \sim cobin(\theta, \lambda^{-1}), (\lambda-1) \sim negbin(2, \psi) 
 }
 so that micobin cdf is a weighted sum of cobin cdf with negative binomial weights.
+}
+\details{
+Each component CDF uses the nonnegative spline calculation in
+\code{\link[=pcobin]{pcobin()}}, with no normal approximation at large lambda.
+The mixture sum includes lambda = 1 through l_max without renormalizing
+the retained negative-binomial weights. The omitted probability is at most
+\code{pnbinom(l_max - 1, r, psi, lower.tail = FALSE)}; a warning is issued when
+this exceeds 0.0001. In particular, the value at q = 1 is
+\code{pnbinom(l_max - 1, r, psi)}. Increase l_max to reduce this truncation error.
 }
 \examples{
 

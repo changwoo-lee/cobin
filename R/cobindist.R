@@ -109,9 +109,16 @@ dcobin <- function(x, theta, lambda, log = FALSE){
 #' where \eqn{B(\theta) = \log\{(e^\theta - 1)/\theta\}} and \eqn{h(y;\lambda) = \frac{\lambda}{(\lambda-1)!}\sum_{k=0}^{\lambda} (-1)^k {\lambda \choose k} \max(0,\lambda y-k)^{\lambda-1}}. 
 #' When \eqn{\lambda = 1}, it becomes continuous Bernoulli distribution. 
 #' 
-#' @param q num (length n), between 0 and 1, evaluation point
-#' @param theta scalar, natural parameter
-#' @param lambda integer, inverse of dispersion parameter
+#' @param q Numeric vector of evaluation points in \eqn{[0, 1]}. Missing values are preserved.
+#' @param theta Finite numeric scalar, the natural parameter.
+#' @param lambda Positive integer scalar, the inverse dispersion parameter.
+#'
+#' @details The CDF uses nonnegative Bernstein coefficients of the piecewise
+#' polynomial Irwin--Hall density. Exponential interval integrals are evaluated
+#' analytically using positive-term series and recurrences, without numerical
+#' quadrature or a normal approximation. Values at 0 and 1 are exact.
+#' At extreme tilts, a gamma calculation is used only when the omitted
+#' truncation probability is below the smallest representable positive double.
 #'
 #' @returns c.d.f. of \eqn{cobin(\theta,\lambda^{-1})}
 #' @export
@@ -123,149 +130,17 @@ dcobin <- function(x, theta, lambda, log = FALSE){
 #' plot(ecdf(rcobin(10000, 1, 2)))
 #' lines(xgrid, out, col = 2)
 #' 
-pcobin <- function(q, theta, lambda){
-  if(length(lambda)!=1) stop("lambda must be scalar")
-  # check lambda is integer
-  if(lambda %% 1 != 0){
-    stop("lambda must be integer")
-  }
-  if(lambda == 1) return(pcb(q, theta))
-  if(length(theta)!=1) stop("theta must be scalar")
-  # check x is between 0 and 1
-  if(any(q < 0 | q > 1)){
-    stop("q must be between 0 and 1")
-  }
-  # numerical integration for lambda > 40
-  if(lambda > 40 & lambda <= 60){
-    return(pcobin_numerical(q, theta, lambda))
-  }else if(lambda > 60){
-    #warning("normal cdf approximation used for lambda > 60 due to numerical stability")
-    return(pnorm(q, mean = bftprime(theta), sd = sqrt(vcobin(theta,lambda))))
-  }
-  if(theta < 0){
-    out = pcobin_negtheta(q, theta, lambda)
-  }else if(theta == 0){
-    # to imporve numerical stability
-    idx1 = which(q <= 0.5)
-    idx2 = which(q > 0.5)
-    out = rep(0, length(q))
-    if(length(idx1) > 0) out[idx1] = pIH01(q[idx1], lambda)
-    if(length(idx2) > 0) out[idx2] = 1 - pIH01(1-q[idx2], lambda)
-  }else{
-    out = 1-pcobin_negtheta(1-q, -theta, lambda)
-  }
-  return(pmin(pmax(0, out), 1))
+pcobin <- function(q, theta, lambda) {
+  if (!is.numeric(theta) || length(theta) != 1L || !is.finite(theta))
+    stop("theta must be a finite numeric scalar")
+  if (!is.numeric(lambda) || length(lambda) != 1L || !is.finite(lambda) ||
+      lambda < 1 || lambda != floor(lambda) || lambda > .Machine$integer.max)
+    stop("lambda must be a positive integer scalar")
+  if (!is.numeric(q) || any(!is.na(q) & (!is.finite(q) | q < 0 | q > 1)))
+    stop("q must be a numeric vector with values between 0 and 1")
+  pcobin_spline_cpp(q, theta, as.integer(lambda))
 }
 
-pIH01 <- function(q, lambda, log = F){
-  n = length(q)
-  logsummand_mat = matrix(0, lambda+1, n)
-  common = log(lambda) - lfactorial(lambda-1) + lchoose(lambda, 0:lambda) 
-  for(i in 1:n){
-    temp = lambda*q[i] - (0:lambda)
-    zeroidx = which(temp <= 0)
-    nonzeroidx = which(temp > 0)
-    logsummand_mat[zeroidx,i] = -Inf
-    logsummand_mat[nonzeroidx,i] = common[nonzeroidx] + lambda*log(temp[nonzeroidx]) - 2*log(lambda)
-  }
-  signs = (-1)^(0:lambda)
-  logsums_positive = matrixStats::colLogSumExps(logsummand_mat[signs == 1,, drop = F])
-  logsums_negative = matrixStats::colLogSumExps(logsummand_mat[signs == -1,, drop = F])
-  if(any(logsums_positive < logsums_negative)){
-    warning("numerical error, return 0 density value")
-    logsums_positive = logsums_negative + pmax(logsums_positive-logsums_negative, 0)
-    
-    logcdf = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }else{
-    logcdf = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }
-  idxnan = which(is.nan(logcdf))
-  logcdf[idxnan] = -Inf
-  if(log){
-    return(logcdf)
-  }else{
-    return(exp(logcdf))
-  }
-}
-
-pcobin_negtheta2 <- function(q, theta, lambda, log = FALSE){
-  n = length(q)
-  summand_mat = matrix(0, lambda+1, n)
-  common = log(lambda) + lchoose(lambda, 0:lambda) - lambda*bft(theta)
-  for(i in 1:n){
-    temp = lambda*q[i] - (0:lambda)
-    zeroidx = which(temp <= 0)
-    nonzeroidx = which(temp > 0)
-    summand_mat[zeroidx,i] = 0
-    # https://dl.acm.org/doi/10.1145/2972951#supplementary-materials
-    # lower incomplete gamma function in R is only supported by positive argument; (unless using gsl::hyperg_1F1 which is numerically instable)
-    # currently, lambda > 40 cause numerical issues. we can apply same trick of pIH (symmetry) to avoid this issue if lower incomplete gamma can be evaluated in negative domain
-    #term1 = pgamma( - theta * (lambda * q[i] - (0:lambda)[nonzeroidx]), lambda)#*gamma(lambda) # only valid when theta < 0 
-    logterm1 = pgamma( - theta * (lambda * q[i] - (0:lambda)[nonzeroidx]), lambda, log.p = TRUE)#*gamma(lambda) # only valid when theta < 0 
-    
-    #term2 = pgamma( - theta * (lambda * (0:lambda)[nonzeroidx]/lambda - (0:lambda)[nonzeroidx]), lambda)#*gamma(lambda) # only valid when theta < 0 
-    #summand_mat[nonzeroidx,i] = exp(common[nonzeroidx])*exp(theta*(0:lambda)[nonzeroidx])/(lambda)*term1/abs(theta)^lambda
-    summand_mat[nonzeroidx,i] = exp(common[nonzeroidx] + theta*(0:lambda)[nonzeroidx] - log(lambda) + logterm1 - lambda*log(abs(theta)))
-  }
-  signs = (-1)^(0:lambda)
-  #browser()
-  return(colSums(summand_mat*signs))
-}
-
-pcobin_negtheta <- function(q, theta, lambda, log = F){
-  n = length(q)
-  logsummand_mat = matrix(0, lambda+1, n)
-  common = log(lambda) - lfactorial(lambda-1) + lchoose(lambda, 0:lambda) - lambda*bft(theta)
-  for(i in 1:n){
-    temp = lambda*q[i] - (0:lambda)
-    zeroidx = which(temp <= 0)
-    nonzeroidx = which(temp > 0)
-    logsummand_mat[zeroidx,i] = -Inf
-    # https://dl.acm.org/doi/10.1145/2972951#supplementary-materials
-    # lower incomplete gamma function in R is only supported by positive argument; (unless using gsl::hyperg_1F1 which is numerically instable)
-    # currently, lambda > 40 cause numerical issues. we can apply same trick of pIH (symmetry) to avoid this issue if lower incomplete gamma can be evaluated in negative domain
-    
-    #term1 = pgamma( - theta * (lambda * q[i] - (0:lambda)[nonzeroidx]), lambda)*gamma(lambda) # only valid when theta < 0 
-    #term2 = pgamma( - theta * (lambda * (0:lambda)[nonzeroidx]/lambda - (0:lambda)[nonzeroidx]), lambda)*gamma(lambda) # only valid when theta < 0 
-    #logsummand_mat[nonzeroidx,i] = common[nonzeroidx] + theta*(0:lambda)[nonzeroidx] - log(lambda) + log((term1 - term2)/abs(theta)^lambda)
-    logterm1 = pgamma( - theta * (lambda * q[i] - (0:lambda)[nonzeroidx]), lambda, log.p = TRUE)#*gamma(lambda) # only valid when theta < 0 
-    #term2 = pgamma( - theta * (lambda * (0:lambda)[nonzeroidx]/lambda - (0:lambda)[nonzeroidx]), lambda)#*gamma(lambda) # only valid when theta < 0 
-    logsummand_mat[nonzeroidx,i] = common[nonzeroidx] + theta*(0:lambda)[nonzeroidx] - log(lambda) + lgamma(lambda) + logterm1 - lambda*log(abs(theta))
-  }
-  signs = (-1)^(0:lambda)
-  logsums_positive = matrixStats::colLogSumExps(logsummand_mat[signs == 1,, drop = F])
-  logsums_negative = matrixStats::colLogSumExps(logsummand_mat[signs == -1,, drop = F])
-  if(any(logsums_positive < logsums_negative)){
-    warning("numerical error, return 0 density value")
-    logsums_positive = logsums_negative + pmax(logsums_positive-logsums_negative, 0)
-    
-    logcdf = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }else{
-    logcdf = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }
-  idxnan = which(is.nan(logcdf))
-  logcdf[idxnan] = -Inf
-  if(log){
-    return(logcdf)
-  }else{
-    return(exp(logcdf))
-  }
-}
-
-pcobin_numerical <- function(q, theta, lambda) {
-  sapply(q, function(q_val) {
-    integrate(dcobin, 0, q_val, theta, lambda, subdivisions = 1000L)$value
-  })
-}
-
-#check
-# q = seq(0.0001, 0.9999, length = 5)
-# theta = 1
-# lambda = 50
-# pcobin(q, theta, lambda)
-# pcobin_hypergeometric(q, theta, lambda)
-# pcobin_numerical(q, theta, lambda)
-# 
 ecobin <- function(theta){
   bftprime(theta)
 }

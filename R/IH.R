@@ -71,4 +71,45 @@ dIH <- function(x, m, log = FALSE){
   if(log) return(logout) else return(exp(logout))
 }
 
+#' Cumulative distribution function of the Irwin--Hall distribution
+#'
+#' The Irwin--Hall distribution is the sum of \eqn{m} independent uniform
+#' random variables on \eqn{[0, 1]}. Its support is \eqn{[0, m]}.
+#'
+#' @param q Numeric vector of evaluation points. Missing values are preserved.
+#' @param m Positive integer scalar or vector of the same length as q.
+#'
+#' @details The CDF integrates a nonnegative Bernstein representation of the
+#' piecewise polynomial density, using the same spline engine as [pcobin()]
+#' with theta = 0. No normal approximation or numerical quadrature is used.
+#' Values at or below 0 are 0, and values at or above m are 1.
+#'
+#' @returns A numeric vector of cumulative probabilities.
+#' @seealso [dIH()], [pcobin()]
+#' @export
+#'
+#' @examples
+#' pIH(c(0, 1, 2), m = 2)
+#' pIH(c(25, 50, 75), m = 100)
+pIH <- function(q, m) {
+  if (!is.numeric(q))
+    stop("q must be a numeric vector")
+  if (!is.numeric(m) || !(length(m) %in% c(1L, length(q))) ||
+      any(!is.finite(m) | m < 1 | m != floor(m) | m > .Machine$integer.max))
+    stop("m must contain positive integers, with length 1 or length(q)")
+  if (!length(q)) return(numeric())
+  if (length(m) == 1L) m <- rep(m, length(q))
+  out <- rep(NA_real_, length(q))
+  missing <- is.na(q)
+  out[missing] <- q[missing]
+  out[which(q <= 0)] <- 0
+  out[which(q >= m)] <- 1
+  interior <- which(!missing & q > 0 & q < m)
+  for (indices in split(interior, m[interior])) {
+    order <- m[indices[1L]]
+    out[indices] <- pcobin_spline_cpp(q[indices] / order, 0, as.integer(order))
+  }
+  out
+}
+
 

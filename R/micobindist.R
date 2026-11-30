@@ -103,11 +103,19 @@ dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70){
 #' }
 #' so that micobin cdf is a weighted sum of cobin cdf with negative binomial weights.
 #'
-#' @param q num (length n), between 0 and 1, evaluation point
-#' @param theta scalar, natural parameter
-#' @param psi scalar, dispersion parameter
-#' @param r (Default 2) This should be always 2 to maintain interpretaton of psi. It is kept for future experiment purposes.
-#' @param l_max integer (Default 70), upper bound of lambda.
+#' @param q Numeric vector of evaluation points in \eqn{[0, 1]}. Missing values are preserved.
+#' @param theta Finite numeric scalar, the natural parameter.
+#' @param psi Numeric scalar in (0, 1], the dispersion parameter.
+#' @param r Positive finite numeric scalar (default 2). Use 2 to maintain the interpretation of psi.
+#' @param l_max Positive integer scalar (default 70), upper bound of lambda.
+#'
+#' @details Each component CDF uses the nonnegative spline calculation in
+#' [pcobin()], with no normal approximation at large lambda.
+#' The mixture sum includes lambda = 1 through l_max without renormalizing
+#' the retained negative-binomial weights. The omitted probability is at most
+#' `pnbinom(l_max - 1, r, psi, lower.tail = FALSE)`; a warning is issued when
+#' this exceeds 0.0001. In particular, the value at q = 1 is
+#' `pnbinom(l_max - 1, r, psi)`. Increase l_max to reduce this truncation error.
 #'
 #' @returns c.d.f. of \eqn{micobin(\theta, \psi)}
 #' @export
@@ -120,21 +128,28 @@ dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70){
 #' plot(ecdf(rmicobin(10000, 1, 1/2)))
 #' lines(xgrid, out, col = 2)
 #'}
-pmicobin <- function(q, theta, psi, r = 2, l_max = 70){
-  if(length(psi) != 1){
-    stop("psi must be scalar")
-  }
-  if(length(theta) != 1){
-    stop("theta must be scalar")
-  }
-  cdf_summand = matrix(0, l_max, length(q))
-  error = (1-pnbinom(l_max-1, r, psi, log.p = FALSE))
-  if(error > 0.0001) warning("l_max may be too small")
-  for(l in 1:l_max){
-    cdf_summand[l,] = dnbinom(l - 1, r, psi)*pcobin(q, theta, l)
-  }
-  cdf = colSums(cdf_summand)
-  return(cdf)
+pmicobin <- function(q, theta, psi, r = 2, l_max = 70) {
+  if (!is.numeric(psi) || length(psi) != 1L || !is.finite(psi) ||
+      psi <= 0 || psi > 1)
+    stop("psi must be a numeric scalar in (0, 1]")
+  if (!is.numeric(r) || length(r) != 1L || !is.finite(r) || r <= 0)
+    stop("r must be a positive finite numeric scalar")
+  if (!is.numeric(l_max) || length(l_max) != 1L || !is.finite(l_max) ||
+      l_max < 1 || l_max != floor(l_max) || l_max > .Machine$integer.max)
+    stop("l_max must be a positive integer scalar")
+  # The first component also validates q and theta, including empty input.
+  first <- pcobin(q, theta, 1L)
+  if (!length(first)) return(first)
+  omitted <- pnbinom(l_max - 1, r, psi, lower.tail = FALSE)
+  if (omitted > 0.0001) warning("l_max may be too small")
+  if (psi == 1) return(first)
+  weights <- dnbinom(seq_len(l_max) - 1L, r, psi)
+  out <- weights[1L] * first
+  # Accumulate positive component probabilities without a l_max by length(q)
+  # matrix. Zero-weight components need no spline construction.
+  for (l in which(weights > 0 & seq_along(weights) > 1L))
+    out <- out + weights[l] * pcobin(q, theta, l)
+  out
 }
 
 emicobin <- function(eta){
