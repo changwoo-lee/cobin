@@ -53,7 +53,8 @@ fit_micobin_spatial <- function(y, X, coords, distmat, priors,
   MH_eps = 0.001
   if(!phi_fixed) MH_s_d = (2.38)^2/2 else MH_s_d = (2.38)^2# denominator 2 corresponds to dimension (sigu2, rho)
   if(!phi_fixed) C0 = MH_s_d*diag(2) else C0 = MH_s_d
-  start_adapt = 100 # adapt after 100 iterations
+  start_adapt = 100 # first proposal using the adaptive covariance
+  adaptation = NULL
 
   # Run MCMC
   # pre-calculate h(y, lambda)
@@ -189,34 +190,12 @@ fit_micobin_spatial <- function(y, X, coords, distmat, priors,
       logweights = logweights_star
     }
 
-    # mut and Ct are recursively updated
-    if(!phi_fixed){
-      if(imcmc == 1){
-        mut = c(sigma.sq_trans, phi_trans)
-        Ct = MH_s_d*MH_eps*diag(2)
-      }else{
-        tmpmu = (mut*(imcmc-1)+c(sigma.sq_trans, phi_trans))/imcmc
-        # eq (3) of Haario et al. 2001
-        Ct = (imcmc-1)*Ct/imcmc+MH_s_d/imcmc*(imcmc*tcrossprod(mut)-
-                                                (imcmc+1)*tcrossprod(tmpmu) +
-                                                tcrossprod(c(sigma.sq_trans, phi_trans))+
-                                                MH_eps*diag(2))
-        mut = tmpmu
-      }
-    }else{
-      if(imcmc == 1){
-        mut = sigma.sq_trans
-        Ct = MH_s_d*MH_eps
-      }else{
-        tmpmu = (mut*(imcmc-1)+sigma.sq_trans)/imcmc
-        # eq (3) of Haario et al. 2001
-        Ct = (imcmc-1)*Ct/imcmc+MH_s_d/imcmc*(imcmc*tcrossprod(mut)-
-                                                (imcmc+1)*tcrossprod(tmpmu) +
-                                                tcrossprod(sigma.sq_trans)+
-                                                MH_eps)
-        mut = tmpmu
-      }
-    }
+    # Update the sample covariance after including this iteration's state.
+    adaptation = .spatial_adaptation_update(
+      adaptation,
+      if(phi_fixed) sigma.sq_trans else c(sigma.sq_trans, phi_trans),
+      scale = MH_s_d, epsilon = MH_eps)
+    Ct = adaptation$covariance
 
 
 
