@@ -53,12 +53,23 @@ rmicobin <- function(n, theta, psi, r = 2){
 #' }
 #' so that micobin density is a weighted sum of cobin density with negative binomial weights.
 #'
-#' @param x num (length n), between 0 and 1, evaluation point
-#' @param theta scalar or length n vector, natural parameter
-#' @param psi scalar or length n vector, between 0 and 1, dispersion parameter
-#' @param r (Default 2) This should be always 2 to maintain interpretaton of psi. It is kept for future experiment purposes.
-#' @param log logical (Default FALSE), if TRUE, return log density
-#' @param l_max integer (Default 70), upper bound of lambda.
+#' @param x Numeric vector of evaluation points. Missing values are preserved;
+#'   values outside \eqn{[0,1]} have density zero.
+#' @param theta Finite numeric scalar or vector of the same length as x.
+#' @param psi Numeric scalar or vector of the same length as x, in (0, 1].
+#' @param r Positive finite numeric scalar (default 2). Use 2 to maintain the
+#'   interpretation of psi.
+#' @param log Logical scalar; return log density if TRUE.
+#' @param l_max Positive integer scalar (default 70), upper bound of lambda.
+#'
+#' @details Components use the stable spline density in [dcobin()]. The retained
+#' negative-binomial weights for lambda = 1 through l_max are normalized to
+#' sum to one, so this density represents the mixture conditional on
+#' \eqn{\lambda \le l_{max}}. The weights and component densities are combined
+#' on the log scale. A warning is issued if the omitted unconditioned mixture
+#' probability exceeds 0.0001. In contrast, [pmicobin()] currently retains
+#' unnormalized weights; for matching inputs, divide its result by
+#' `pnbinom(l_max - 1, r, psi)` to obtain this truncated density's CDF.
 #'
 #' @returns density of \eqn{micobin(\theta, \psi)}
 #' @export
@@ -68,31 +79,41 @@ rmicobin <- function(n, theta, psi, r = 2){
 #' xgrid = seq(0, 1, length = 500)
 #' lines(xgrid, dcobin(xgrid, 2, 3))
 #' 
-dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70){
-  n = length(x)
-#  if(length(psi) != 1){
-#    stop("psi must be scalar")
-#  }
-  if(length(theta) == 1) theta = rep(theta, length(x))
-  if(length(psi) == 1) psi = rep(psi, length(x))
-  stopifnot("length of theta should be either 1 or length(x)" = (length(theta) == length(x)))
-  stopifnot("length of psi should be either 1 or length(x)" = (length(psi) == length(x)))
-  
-  logdensity_summand = matrix(-Inf, l_max, n)
-#  logweight_summand = matrix(-Inf, l_max, n)
- # for(l in 1:l_max) logweight_summand[l,] = dnbinom(l - 1, r, psi, log = T)
-  logconst = pnbinom(l_max-1, r, psi, log.p = TRUE)
-  maxerror = (1-pnbinom(l_max-1, r, psi, log.p = FALSE))
-  if(any(maxerror > 0.0001)) warning("psi is small, so that deviation from truncated and untruncated may be large")
-  for(l in 1:l_max){
-    logdensity_summand[l,] = dnbinom(l - 1, r, psi, log = TRUE) - logconst + dcobin(x, theta, l, log = TRUE)
+dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70) {
+  check_density_input(x, log)
+  n <- length(x)
+  if (!is.numeric(psi) || !(length(psi) %in% c(1L, n)) ||
+      any(!is.finite(psi) | psi <= 0 | psi > 1))
+    stop("psi must be in (0, 1], with length 1 or length(x)")
+  if (!is.numeric(r) || length(r) != 1L || !is.finite(r) || r <= 0)
+    stop("r must be a positive finite numeric scalar")
+  l_max <- density_order(l_max, 1L, "l_max")
+  # The first component also validates theta, including for empty x.
+  first <- dcobin(x, theta, 1L, log = TRUE)
+  if (!n) return(first)
+  if (l_max == 1L || all(psi == 1)) {
+    if (any(-expm1(r * log(psi)) > 0.0001))
+      warning("psi is small, so that deviation from truncated and untruncated may be large")
+    return(if (log) first else exp(first))
   }
-  logdensity = matrixStats::colLogSumExps(logdensity_summand)
-  if(log){
-    return(logdensity)
-  }else{
-    return(exp(logdensity))
-  }
+
+  # The common psi^r factor cancels when conditioning on lambda <= l_max.
+  # Relative weights avoid subtracting enormous log probabilities at tiny psi.
+  terms <- matrix(0, l_max, n)
+  log_failure <- log1p(-psi)
+  for (l in 2:l_max)
+    terms[l, ] <- terms[l - 1L, ] + log(r + (l - 2)) - log(l - 1) + log_failure
+  normalizer <- matrixStats::colLogSumExps(terms)
+  # This also works when pnbinom cannot evaluate extreme finite parameters.
+  log_retained <- pmin(0, r * log(psi) + normalizer)
+  if (any(-expm1(log_retained) > 0.0001))
+    warning("psi is small, so that deviation from truncated and untruncated may be large")
+  terms[1L, ] <- first - normalizer
+  for (l in 2:l_max)
+    terms[l, ] <- terms[l, ] - normalizer + dcobin(x, theta, l, log = TRUE)
+  value <- matrixStats::colLogSumExps(terms)
+  value[is.na(x)] <- x[is.na(x)]
+  if (log) value else exp(value)
 }
 
 #' Cumulative distribution function of micobin (mixture of continuous binomial) distribution

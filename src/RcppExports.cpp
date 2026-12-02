@@ -22,6 +22,31 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// dIH_spline_cpp
+Rcpp::NumericVector dIH_spline_cpp(Rcpp::NumericVector x, Rcpp::IntegerVector n, bool give_log);
+RcppExport SEXP _cobin_dIH_spline_cpp(SEXP xSEXP, SEXP nSEXP, SEXP give_logSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type n(nSEXP);
+    Rcpp::traits::input_parameter< bool >::type give_log(give_logSEXP);
+    rcpp_result_gen = Rcpp::wrap(dIH_spline_cpp(x, n, give_log));
+    return rcpp_result_gen;
+END_RCPP
+}
+// dcobin_spline_cpp
+Rcpp::NumericVector dcobin_spline_cpp(Rcpp::NumericVector x, Rcpp::NumericVector theta, Rcpp::IntegerVector n, bool give_log);
+RcppExport SEXP _cobin_dcobin_spline_cpp(SEXP xSEXP, SEXP thetaSEXP, SEXP nSEXP, SEXP give_logSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type x(xSEXP);
+    Rcpp::traits::input_parameter< Rcpp::NumericVector >::type theta(thetaSEXP);
+    Rcpp::traits::input_parameter< Rcpp::IntegerVector >::type n(nSEXP);
+    Rcpp::traits::input_parameter< bool >::type give_log(give_logSEXP);
+    rcpp_result_gen = Rcpp::wrap(dcobin_spline_cpp(x, theta, n, give_log));
+    return rcpp_result_gen;
+END_RCPP
+}
 // pinvgauss_export
 double pinvgauss_export(double x, double a, double b);
 RcppExport SEXP _cobin_pinvgauss_export(SEXP xSEXP, SEXP aSEXP, SEXP bSEXP) {
@@ -103,6 +128,8 @@ END_RCPP
 
 static const R_CallMethodDef CallEntries[] = {
     {"_cobin_pcobin_spline_cpp", (DL_FUNC) &_cobin_pcobin_spline_cpp, 3},
+    {"_cobin_dIH_spline_cpp", (DL_FUNC) &_cobin_dIH_spline_cpp, 3},
+    {"_cobin_dcobin_spline_cpp", (DL_FUNC) &_cobin_dcobin_spline_cpp, 4},
     {"_cobin_pinvgauss_export", (DL_FUNC) &_cobin_pinvgauss_export, 3},
     {"_cobin_pgig_onehalf_export", (DL_FUNC) &_cobin_pgig_onehalf_export, 3},
     {"_cobin_pgig_negonehalf_export", (DL_FUNC) &_cobin_pgig_negonehalf_export, 3},

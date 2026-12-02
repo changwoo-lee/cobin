@@ -7,13 +7,16 @@
 dcobin(x, theta, lambda, log = FALSE)
 }
 \arguments{
-\item{x}{num (length n), between 0 and 1, evaluation point}
+\item{x}{Numeric vector of evaluation points. Missing values are preserved;
+values outside \eqn{[0,1]} have density zero.}
 
-\item{theta}{scalar or length n vector, num (length 1 or n), natural parameter}
+\item{theta}{Finite numeric scalar or vector of the same length as x,
+the natural parameter.}
 
-\item{lambda}{scalar or length n vector, integer, inverse of dispersion parameter}
+\item{lambda}{Positive integer scalar or vector of the same length as x,
+the inverse dispersion parameter.}
 
-\item{log}{logical (Default FALSE), if TRUE, return log density}
+\item{log}{Logical scalar; return log density if TRUE.}
 }
 \value{
 density of \eqn{cobin(\theta,\lambda^{-1})}
@@ -27,7 +30,10 @@ where \eqn{B(\theta) = \log\{(e^\theta - 1)/\theta\}} and \eqn{h(y;\lambda) = \f
 When \eqn{\lambda = 1}, it becomes continuous Bernoulli distribution.
 }
 \details{
-For the evaluation of \eqn{h(y;\lambda)}, see \code{?cobin::dIH}.
+The base density uses the exact nonnegative spline representation
+in \code{\link[=dIH]{dIH()}}, with stable logarithmic evaluation of the exponential tilt.
+The density uses no numerical integration or normal approximation. Use
+\code{log = TRUE} to retain tail values that underflow on the ordinary scale.
 }
 \examples{
 

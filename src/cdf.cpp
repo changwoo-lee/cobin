@@ -216,6 +216,79 @@ double continuous_bernoulli(double q, double theta) {
     return std::exp(log_num - std::log(-std::expm1(-a)) -
                     (theta > 0 ? a * (1 - q) : 0));
 }
+
+// Evaluate the density itself, rather than differentiating the CDF. On each
+// unit interval the Bernstein basis values are binomial probabilities, so
+// every term in this sum is nonnegative. The caller supplies the distance to
+// the nearest support endpoint and its logarithm; the latter preserves tiny
+// distances when cobin rescales its [0,1] support by n.
+double log_density_base(int n, double distance, double log_distance,
+                        std::shared_ptr<Spline>& cached) {
+    if (n == 1) return 0.0;
+    if (distance == 0.0) return neg_inf;
+    // The first interval is exactly x^(n-1)/(n-1)!, including its right knot.
+    // Besides avoiding setup, this retains finite logs far below underflow.
+    if (distance <= 1.0)
+        return (n - 1.0) * log_distance - R::lgammafn(double(n));
+    if (!cached || cached->n != n) cached = spline_for(n);
+    const int j = static_cast<int>(std::floor(distance));
+    const double t = distance - j;
+    const size_t offset = static_cast<size_t>(j) * n;
+    if (t == 0.0) return cached->coef[offset];
+    double value = neg_inf;
+    for (int i = 0; i < n; ++i) {
+        value = add_logs(value, cached->coef[offset + i] +
+                        R::dbinom(double(i), n - 1.0, t, true));
+        if ((i & 1023) == 1023) Rcpp::checkUserInterrupt();
+    }
+    return value;
+}
+
+double log_density_cobin(double q, double theta, int n,
+                         std::shared_ptr<Spline>& cached) {
+    if (q < 0.0 || q > 1.0) return neg_inf;
+    if (n > 1 && (q == 0.0 || q == 1.0)) return neg_inf;
+    const double log_n = std::log(double(n));
+    const double a = std::abs(theta);
+    // Positive tilt is reflected to negative tilt before evaluating its
+    // exponential factor. Never form n*theta or subtract it from n*B(theta).
+    const double z = theta > 0.0 ? 1.0 - q : q;
+    const double sum_distance = n * z;
+    if (a >= 0.5 && sum_distance <= 1.0) {
+        const double argument = a * sum_distance;
+        if (argument > 0.0 || n == 1) {
+            // Exact only on the first interval: tilted uniform variables are
+            // truncated exponentials, and truncation cannot affect sums <=1.
+            // Unlike the CDF, densities must not use a global gamma shortcut:
+            // negligible excluded mass does not bound relative tail error.
+            const double log_truncation = std::log1p(-std::exp(-a));
+            return log_n + std::log(a) +
+                R::dgamma(argument, double(n), 1.0, true) - n * log_truncation;
+        }
+    }
+    // Reflect the base density independently of the tilt. Form the small
+    // distance before multiplying by n, to avoid rounding n*q to n near 1.
+    const double edge = std::min(q, 1.0 - q);
+    const double log_base = n == 1 ? 0.0 :
+        log_density_base(n, n * edge, log_n + std::log(edge), cached);
+    double log_tilt;
+    if (a < 0.1) {
+        // B(theta)=theta/2+theta^2/24-theta^4/2880+... . Combining
+        // theta*(q-1/2) directly also keeps log densities accurate near theta=0.
+        const double aa = a * a;
+        const double even = aa * (1.0 / 24 - aa * (1.0 / 2880 -
+            aa * (1.0 / 181440 - aa / 9676800)));
+        log_tilt = n * (theta * (q - 0.5) - even);
+    } else {
+        const double log_mass = a <= 1.0 ?
+            cobin_cdf::log_exponential_mass(a) :
+            std::log1p(-std::exp(-a)) - std::log(a);
+        // a*z cannot overflow for finite a and z in [0,1]. Multiplying the
+        // combined term by n overflows only when the log density itself does.
+        log_tilt = -n * (a * z + log_mass);
+    }
+    return log_n + log_base + log_tilt;
+}
 } // namespace
 
 // [[Rcpp::export(rng = false)]]
@@ -292,6 +365,62 @@ Rcpp::NumericVector pcobin_spline_cpp(Rcpp::NumericVector q, double theta, int n
         if (log_p > 1e-10) Rcpp::stop("Spline CDF probability exceeds one");
         log_p = std::min(0.0, log_p);
         answer[k] = requested_lower == evaluate_lower ? std::exp(log_p) : -std::expm1(log_p);
+    }
+    return answer;
+}
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericVector dIH_spline_cpp(Rcpp::NumericVector x,
+                                  Rcpp::IntegerVector n, bool give_log) {
+    if (n.size() != 1 && n.size() != x.size())
+        Rcpp::stop("n must have length 1 or length(x)");
+    Rcpp::NumericVector answer(x.size());
+    std::shared_ptr<Spline> cached;
+    for (R_xlen_t k = 0; k < x.size(); ++k) {
+        if ((k & 31) == 0) Rcpp::checkUserInterrupt();
+        const int order = n[n.size() == 1 ? 0 : k];
+        if (order < 1) Rcpp::stop("n must contain positive integers");
+        if (Rcpp::NumericVector::is_na(x[k])) {
+            answer[k] = x[k];
+            continue;
+        }
+        double value = neg_inf;
+        if (x[k] >= 0.0 && x[k] <= order) {
+            const double distance = std::min(x[k], order - x[k]);
+            value = log_density_base(order, distance, std::log(distance), cached);
+        }
+        if (!std::isfinite(value) && value != neg_inf)
+            Rcpp::stop("Nonfinite spline density calculation");
+        answer[k] = give_log ? value : std::exp(value);
+    }
+    return answer;
+}
+
+// [[Rcpp::export(rng = false)]]
+Rcpp::NumericVector dcobin_spline_cpp(Rcpp::NumericVector x,
+                                     Rcpp::NumericVector theta,
+                                     Rcpp::IntegerVector n, bool give_log) {
+    if ((n.size() != 1 && n.size() != x.size()) ||
+        (theta.size() != 1 && theta.size() != x.size()))
+        Rcpp::stop("theta and n must have length 1 or length(x)");
+    Rcpp::NumericVector answer(x.size());
+    std::shared_ptr<Spline> cached;
+    for (R_xlen_t k = 0; k < x.size(); ++k) {
+        if ((k & 31) == 0) Rcpp::checkUserInterrupt();
+        const int order = n[n.size() == 1 ? 0 : k];
+        const double tilt = theta[theta.size() == 1 ? 0 : k];
+        if (order < 1 || !std::isfinite(tilt))
+            Rcpp::stop("n must be positive and theta must be finite");
+        if (Rcpp::NumericVector::is_na(x[k])) {
+            answer[k] = x[k];
+            continue;
+        }
+        const double value = log_density_cobin(x[k], tilt, order, cached);
+        if (!std::isfinite(value) && value != neg_inf)
+            Rcpp::stop("Nonfinite spline density calculation");
+        // A valid density can exceed the largest ordinary double; its log
+        // remains available. Conversely, an ordinary zero may be underflow.
+        answer[k] = give_log ? value : std::exp(value);
     }
     return answer;
 }

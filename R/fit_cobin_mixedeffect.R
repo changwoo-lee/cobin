@@ -29,7 +29,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
   u = rep(0, ncol(Z))
   Xbeta = X%*%beta
   Zu = Z%*%u
-  linpred = Xbeta + Zu
+  linpred = as.numeric(Xbeta + Zu)
   # Saving objects
   nmcmc = nburn + nsave*nthin
   beta_save = array(0, dim = c(nsave, p))
@@ -42,7 +42,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
   # pre-calculate h(y, lambda)
   logh_grid = matrix(0, n, length(lambda_grid))
   for(l in 1:length(lambda_grid)){
-    logh_grid[,l]  = log(lambda_grid[l]) + dIH(lambda_grid[l]*y, lambda_grid[l], log = T)
+    logh_grid[,l]  = dcobin(y, 0, lambda_grid[l], log = TRUE)
   }
   colsum_logh_grid = colSums(logh_grid)
   # pre-calculate
@@ -67,8 +67,8 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
 
 
     # Step 1-1: sample lambda
-    linpred = Xbeta + Zu
-    temp = (linpred*y - bft(linpred)) %*% t(lambda_grid)
+    linpred = as.numeric(Xbeta + Zu)
+    temp = dcobin(y, linpred, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
     lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
 
@@ -116,7 +116,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
       u_save[isave,] = u
       uvar_save[isave] = uvar
       lambda_save[isave,] = lambda
-      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*Xbeta*y - lambda*bft(Xbeta))
+      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*dcobin(y, Xbeta, 1L, log = TRUE))
       isave = isave + 1
     }
   }

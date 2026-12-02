@@ -1,6 +1,6 @@
 Package: cobin
 Title: Cobin and Micobin Regression Models for Continuous Proportional Data
-Version: 1.0.1.6
+Version: 1.0.1.7
 Authors@R:
   c(person("Changwoo",
            "Lee", 
@@ -37,5 +37,7 @@ Imports:
     stats,
     utils
 Suggests: 
-    betareg
+    betareg,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
 Config/roxygen2/version: 8.0.0

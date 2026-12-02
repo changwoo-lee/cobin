@@ -65,7 +65,7 @@ fit_cobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, Nli
   # pre-calculate h(y, lambda)
   logh_grid = matrix(0, n, length(lambda_grid))
   for(l in 1:length(lambda_grid)){
-    logh_grid[,l]  = log(lambda_grid[l]) + dIH(lambda_grid[l]*y, lambda_grid[l], log = T)
+    logh_grid[,l]  = dcobin(y, 0, lambda_grid[l], log = TRUE)
   }
   colsum_logh_grid = colSums(logh_grid)
   
@@ -92,7 +92,7 @@ fit_cobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, Nli
     
     # Step 1-1: sample lambda
     linpred = Xbeta + u
-    temp = (linpred*y - bft(linpred)) %*% t(lambda_grid)
+    temp = dcobin(y, linpred, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
     lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
     
@@ -248,7 +248,7 @@ fit_cobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, Nli
       phi_save[isave,] = phi
       lambda_save[isave,] = lambda
       linpred = Xbeta + u
-      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*linpred*y - lambda*bft(linpred))
+      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*dcobin(y, linpred, 1L, log = TRUE))
       isave = isave + 1
     }
   }

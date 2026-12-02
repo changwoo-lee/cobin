@@ -65,7 +65,7 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
   # pre-calculate h(y, lambda)
   logh_grid = matrix(0, n, lambda_max)
   for(l in 1:lambda_max){
-    logh_grid[,l]  = log(l) + dIH(l*y, l, log = T)
+    logh_grid[,l]  = dcobin(y, 0, l, log = TRUE)
   }
   lvec = 1:lambda_max
 
@@ -90,7 +90,7 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
 
     # Step 1-1: sample lambda
     linpred = Xbeta + u
-    temp = (linpred*y - bft(linpred) + log(1-psi)) %*% t(lvec)
+    temp = (dcobin(y, linpred, 1L, log = TRUE) + log1p(-psi)) %*% t(lvec)
     lambda_logprobs = temp + logh_grid - matrix(log(1-psi), n, lambda_max) + matrix(log(lvec), n, lambda_max, byrow = T) + matrix(2*log(psi), n, lambda_max) # last term does not matter but included for log-likelihood calculation
     loglik = matrixStats::rowLogSumExps(lambda_logprobs) # sum over lambda
     lambda_probs = exp(lambda_logprobs - loglik) # logsumexp

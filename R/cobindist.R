@@ -58,12 +58,18 @@ rcobin <- function(n, theta, lambda){
 #' where \eqn{B(\theta) = \log\{(e^\theta - 1)/\theta\}} and \eqn{h(y;\lambda) = \frac{\lambda}{(\lambda-1)!}\sum_{k=0}^{\lambda} (-1)^k {\lambda \choose k} \max(0,\lambda y-k)^{\lambda-1}}. 
 #' When \eqn{\lambda = 1}, it becomes continuous Bernoulli distribution. 
 #' 
-#' For the evaluation of \eqn{h(y;\lambda)}, see `?cobin::dIH`. 
+#' @details The base density uses the exact nonnegative spline representation
+#' in [dIH()], with stable logarithmic evaluation of the exponential tilt.
+#' The density uses no numerical integration or normal approximation. Use
+#' `log = TRUE` to retain tail values that underflow on the ordinary scale.
 #' 
-#' @param x num (length n), between 0 and 1, evaluation point
-#' @param theta scalar or length n vector, num (length 1 or n), natural parameter
-#' @param lambda scalar or length n vector, integer, inverse of dispersion parameter
-#' @param log logical (Default FALSE), if TRUE, return log density
+#' @param x Numeric vector of evaluation points. Missing values are preserved;
+#'   values outside \eqn{[0,1]} have density zero.
+#' @param theta Finite numeric scalar or vector of the same length as x,
+#'   the natural parameter.
+#' @param lambda Positive integer scalar or vector of the same length as x,
+#'   the inverse dispersion parameter.
+#' @param log Logical scalar; return log density if TRUE.
 #'
 #' @returns density of \eqn{cobin(\theta,\lambda^{-1})}
 #' @export
@@ -77,25 +83,13 @@ rcobin <- function(n, theta, lambda){
 #' plot(xgrid, dcobin(xgrid, 2, 3), type="l")
 #' lines(xgrid, dcobin(xgrid, -2, 3))
 #' 
-dcobin <- function(x, theta, lambda, log = FALSE){
-  n = length(x)
-  if(length(theta) == 1) theta = rep(theta, n)
-  if(length(lambda) == 1) lambda = rep(lambda, n)
-  if(any(lambda > 80)){
-    warning("density calculation with lambda > 80 is unstable")
-  }
-  stopifnot("length of theta should be either 1 or length(x)" = (length(theta) == length(x)))
-  stopifnot("length of lambda should be either 1 or length(x)" = (length(lambda) == length(x)))
-  # # length of lambda must be 1
-  # if(length(theta) != n | length(lambda) != 1){
-  #   stop("length of theta should be either 1 or length of x, and leegnth of lambda must be 1")
-  # }
-  logdensity = log(lambda) + dIH(lambda*x, lambda, log = TRUE) + lambda*theta*x - lambda*bft(theta)
-  if(log){
-    return(logdensity)
-  }else{
-    return(exp(logdensity))
-  }
+dcobin <- function(x, theta, lambda, log = FALSE) {
+  check_density_input(x, log)
+  if (!is.numeric(theta) || !(length(theta) %in% c(1L, length(x))) ||
+      any(!is.finite(theta)))
+    stop("theta must be finite, with length 1 or length(x)")
+  lambda <- density_order(lambda, length(x), "lambda")
+  dcobin_spline_cpp(x, theta, lambda, log)
 }
 
 

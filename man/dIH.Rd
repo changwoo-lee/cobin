@@ -7,11 +7,12 @@
 dIH(x, m, log = FALSE)
 }
 \arguments{
-\item{x}{vector of quantities, between 0 and m}
+\item{x}{Numeric vector of evaluation points. Missing values are preserved;
+values outside \eqn{[0,m]} have density zero.}
 
-\item{m}{integer, parameter}
+\item{m}{Positive integer scalar or vector of the same length as x.}
 
-\item{log}{logical, return log density if TRUE}
+\item{log}{Logical scalar; return log density if TRUE.}
 }
 \value{
 (log) density evaluated at x
@@ -28,7 +29,10 @@ The density of Bates distribution, defined as an average of m uniform (0,1) dist
 }
 }
 \details{
-Due to alternating series representation, m > 80 may yield numerical issues
+The density is evaluated directly from nonnegative Bernstein
+coefficients of the exact Irwin--Hall spline, sharing the coefficient cache
+used by \code{\link[=pIH]{pIH()}}. Logarithmic arithmetic preserves small tail densities.
+No numerical integration or normal approximation is used.
 }
 \examples{
 m = 8

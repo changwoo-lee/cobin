@@ -7,17 +7,19 @@
 dmicobin(x, theta, psi, r = 2, log = FALSE, l_max = 70)
 }
 \arguments{
-\item{x}{num (length n), between 0 and 1, evaluation point}
+\item{x}{Numeric vector of evaluation points. Missing values are preserved;
+values outside \eqn{[0,1]} have density zero.}
 
-\item{theta}{scalar or length n vector, natural parameter}
+\item{theta}{Finite numeric scalar or vector of the same length as x.}
 
-\item{psi}{scalar or length n vector, between 0 and 1, dispersion parameter}
+\item{psi}{Numeric scalar or vector of the same length as x, in (0, 1].}
 
-\item{r}{(Default 2) This should be always 2 to maintain interpretaton of psi. It is kept for future experiment purposes.}
+\item{r}{Positive finite numeric scalar (default 2). Use 2 to maintain the
+interpretation of psi.}
 
-\item{log}{logical (Default FALSE), if TRUE, return log density}
+\item{log}{Logical scalar; return log density if TRUE.}
 
-\item{l_max}{integer (Default 70), upper bound of lambda.}
+\item{l_max}{Positive integer scalar (default 70), upper bound of lambda.}
 }
 \value{
 density of \eqn{micobin(\theta, \psi)}
@@ -28,6 +30,16 @@ Micobin distribution with natural parameter \eqn{\theta} and dispersion \eqn{psi
   Y \sim micobin(\theta, \psi) \iff Y | \lambda \sim cobin(\theta, \lambda^{-1}), (\lambda-1) \sim negbin(2, \psi) 
 }
 so that micobin density is a weighted sum of cobin density with negative binomial weights.
+}
+\details{
+Components use the stable spline density in \code{\link[=dcobin]{dcobin()}}. The retained
+negative-binomial weights for lambda = 1 through l_max are normalized to
+sum to one, so this density represents the mixture conditional on
+\eqn{\lambda \le l_{max}}. The weights and component densities are combined
+on the log scale. A warning is issued if the omitted unconditioned mixture
+probability exceeds 0.0001. In contrast, \code{\link[=pmicobin]{pmicobin()}} currently retains
+unnormalized weights; for matching inputs, divide its result by
+\code{pnbinom(l_max - 1, r, psi)} to obtain this truncated density's CDF.
 }
 \examples{
 hist(rcobin(1000, 2, 3), freq = FALSE)

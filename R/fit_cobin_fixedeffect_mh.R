@@ -31,7 +31,7 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
   # pre-calculate h(y, lambda)
   logh_grid = matrix(0, n, length(lambda_grid))
   for(l in 1:length(lambda_grid)){
-    logh_grid[,l]  = log(lambda_grid[l]) + dIH(lambda_grid[l]*y, lambda_grid[l], log = T)
+    logh_grid[,l]  = dcobin(y, 0, lambda_grid[l], log = TRUE)
   }
   colsum_logh_grid = colSums(logh_grid)
   Xt_ym0.5 = crossprod(X, y-0.5)
@@ -57,7 +57,7 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
     
     
     # Step 1-1: sample lambda
-    temp = (Xbeta*y - bft(Xbeta)) %*% t(lambda_grid)
+    temp = dcobin(y, Xbeta, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
     lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
     
@@ -69,8 +69,8 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
     }
     Xbeta_star = X%*%beta_star
     acc_ratio = #sum(dnorm(beta_star, rep(0,p), beta_s, log = T) - dnorm(beta, rep(0,p), beta_s, log = T)) + # uniform prior on rho
-      lambda*sum(y*(Xbeta_star - Xbeta)) +
-      lambda*sum(-bft(Xbeta_star) + bft(Xbeta)) # likelihood
+      lambda*sum(dcobin(y, Xbeta_star, 1L, log = TRUE) -
+                   dcobin(y, Xbeta, 1L, log = TRUE)) # likelihood; base density cancels
     
     if(log(runif(1)) < acc_ratio){
       beta = beta_star
@@ -98,7 +98,7 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
     if((imcmc > nburn)&&((imcmc-nburn)%%nthin==0)){
       beta_save[isave,] = beta
       lambda_save[isave,] = lambda
-      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*Xbeta*y - lambda*bft(Xbeta))
+      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*dcobin(y, Xbeta, 1L, log = TRUE))
       isave = isave + 1
     }
   }

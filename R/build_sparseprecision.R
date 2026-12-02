@@ -6,7 +6,7 @@ build_Q_exponential <- function(distmat, sigma.sq, phi,
   # sparse matrix
   A = matrix(0, n, n)
   D = numeric(n) #D = Matrix(0, n, n);
-  D[1] = 1
+  D[1] = R[1, 1] # the first ordered site has no conditioning neighbors
   # pseudocode 2 of Finley et al.
   #Nlist[[i]] be the set of indices j  <i such that A[i,j] not qe 0
   for(i in 1:(n-1)) {

@@ -5,6 +5,14 @@ pcobin_spline_cpp <- function(q, theta, n) {
     .Call(`_cobin_pcobin_spline_cpp`, q, theta, n)
 }
 
+dIH_spline_cpp <- function(x, n, give_log) {
+    .Call(`_cobin_dIH_spline_cpp`, x, n, give_log)
+}
+
+dcobin_spline_cpp <- function(x, theta, n, give_log) {
+    .Call(`_cobin_dcobin_spline_cpp`, x, theta, n, give_log)
+}
+
 pinvgauss_export <- function(x, a, b) {
     .Call(`_cobin_pinvgauss_export`, x, a, b)
 }

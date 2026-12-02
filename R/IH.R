@@ -10,11 +10,15 @@
 #'   h(y;m) = \frac{m}{(m-1)!}\sum_{k=0}^{m} (-1)^k {m \choose k} \max(0,my-k)^{m-1}, 0 < y < 1
 #' }
 #' 
-#' Due to alternating series representation, m > 80 may yield numerical issues
+#' @details The density is evaluated directly from nonnegative Bernstein
+#' coefficients of the exact Irwin--Hall spline, sharing the coefficient cache
+#' used by [pIH()]. Logarithmic arithmetic preserves small tail densities.
+#' No numerical integration or normal approximation is used.
 #'
-#' @param x vector of quantities, between 0 and m
-#' @param m integer, parameter
-#' @param log logical, return log density if TRUE
+#' @param x Numeric vector of evaluation points. Missing values are preserved;
+#'   values outside \eqn{[0,m]} have density zero.
+#' @param m Positive integer scalar or vector of the same length as x.
+#' @param log Logical scalar; return log density if TRUE.
 #'
 #' @returns (log) density evaluated at x
 #' @importFrom matrixStats colLogSumExps
@@ -30,45 +34,27 @@
 #' hist(colMeans(matrix(runif(m*1000), nrow = m, ncol = 1000)), freq = FALSE) 
 #' lines(xgrid, m*dIH(xgrid*m, m, log = FALSE))
 #' 
-dIH <- function(x, m, log = FALSE){
-  n = length(x)
-  if(length(m)==1) m = rep(m, n)
-  stopifnot("length of m should be either 1 or length(x)" = (length(m) == length(x)))
-  stopifnot(all(x >= 0 & x <= m))
-  # check x is between 0 and 1
-  logout = rep(0,n)
-  notoneidx = which(m>1)
-  if(length(notoneidx)==0){
-    if(log) return(logout) else return(exp(logout))
-  }
-  # dealing with m > 1
-  x = x[notoneidx]
-  m = m[notoneidx]
-  n = length(x)
-  mmax = max(m)
-  x = pmin(x, m-x)
-  xmat = matrix(x, mmax + 1, n, byrow = TRUE)
-  mmat = matrix(m, mmax + 1, n, byrow = TRUE)
-  mseqmat = matrix(0:mmax, mmax + 1, n)
-  #logsummand_mat[(1:(m[i]+1)),i] = -lfactorial(m[i]-1) + lchoose(m[i], 0:m[i]) + (m[i]-1)*log(pmax(x[i]-0:m[i], 0))
-  #logsummand_mat = -lfactorial(mmat - 1) + lchoose(mmat, mseqmat) + (mmat - 1)*log(pmax(xmat - mseqmat, 0))
-  logsummand_mat = -matrix(lfactorial(m-1), mmax + 1, n, byrow = TRUE) + lchoose(mmat, mseqmat) + (mmat - 1)*log(pmax(xmat - mseqmat, 0))
-  #browser()
-  signs = (-1)^(0:mmax)
-  logsums_positive = matrixStats::colLogSumExps(logsummand_mat[signs == 1,, drop = F])
-  logsums_negative = matrixStats::colLogSumExps(logsummand_mat[signs == -1,, drop = F])
-  if(any(logsums_positive < logsums_negative)){
-    warning("numerical error, return 0 density value")
-    logsums_positive = logsums_negative + pmax(logsums_positive-logsums_negative, 0)
+dIH <- function(x, m, log = FALSE) {
+  check_density_input(x, log)
+  m <- density_order(m, length(x), "m")
+  dIH_spline_cpp(x, m, log)
+}
 
-    logdensity = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }else{
-    logdensity = logsums_positive + log1p(-exp(logsums_negative-logsums_positive)) # log-minus-exp
-  }
-  logout[notoneidx] = logdensity
-  idxnan = which(is.nan(logout))
-  logout[idxnan] = -Inf
-  if(log) return(logout) else return(exp(logout))
+# Shared validation for the density entry points. Keep the scalar parameters
+# compact: the compiled evaluator broadcasts them without allocating copies.
+check_density_input <- function(x, log) {
+  if (!is.numeric(x)) stop("x must be numeric")
+  if (!is.logical(log) || length(log) != 1L || is.na(log))
+    stop("log must be a nonmissing logical scalar")
+  invisible(NULL)
+}
+
+density_order <- function(order, n, name) {
+  if (!is.numeric(order) || !(length(order) %in% c(1L, n)) ||
+      any(!is.finite(order) | order < 1 | order != floor(order) |
+          order > .Machine$integer.max))
+    stop(name, " must contain positive integers, with length 1 or length(x)")
+  as.integer(order)
 }
 
 #' Cumulative distribution function of the Irwin--Hall distribution
