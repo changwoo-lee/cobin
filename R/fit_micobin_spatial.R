@@ -22,7 +22,6 @@ fit_micobin_spatial <- function(y, X, coords, distmat, priors,
   beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
 
 
-  lambda_max = 70
   # Initialize
   beta = rep(0,p)
   betavar = beta_s^2

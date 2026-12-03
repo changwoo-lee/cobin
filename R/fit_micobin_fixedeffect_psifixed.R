@@ -70,7 +70,7 @@ fit_micobin_fixedeffect_psifixed <- function(y, X, Z, priors, psi_fixed,
     Xbeta = X%*%beta
     # update beta variance for mixture prior
     if(!is.infinite(beta_df)){
-      gamma = 1/rgamma(p, shape = beta_df/2 + 1/2, rate = beta_s^2*beta_df/2 + beta^2/2)
+      betavar = 1/rgamma(p, shape = beta_df/2 + 1/2, rate = beta_s^2*beta_df/2 + beta^2/2)
     }
 
     # step 3: sample psi
