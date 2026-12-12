@@ -1,5 +1,9 @@
 # cobin 1.0.1.8
 
+* Fixes false convergence in `glm.cobin()` with the probit link. The
+  default fitter retries unstable interior fits and rejects numerical
+  saturation. It also detects separation at zero or one for all five
+  built-in links, accounting for positive observation weights.
 * Adds optional hybrid micobin density evaluation above order 70 for
   `dmicobin()`, `micobinreg()` and `spmicobinreg()`. Exact remains the default.
 * Reports omitted mixture probability when the micobin cutoff is too low.

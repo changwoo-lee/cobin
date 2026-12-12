@@ -45,6 +45,14 @@ Note that MLE of regression coefficient does not depends on lambda.
 }
 \details{
 Since dispersion parameter lambda is discrete, it does not provide standard error of lambda. With cobit link, we strongly encourage Bayesian approaches, using \code{cobin::cobinreg()} function.
+
+With the default fitter and a built-in link, a separating direction
+that improves endpoint densities without changing the interior means
+causes an error because the likelihood has no finite maximum. Only
+positive-weight rows enter this check. For interior probit fits, the
+fitter retries a failed or numerically clipped fit with a likelihood-based
+start unless coefficient or linear predictor starts were supplied.
+A probit fit that remains at the numerical boundary raises an error.
 }
 \examples{
  
