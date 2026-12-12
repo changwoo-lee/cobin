@@ -1,4 +1,10 @@
-# cobin (development version)
+# cobin 1.0.1.8
+
+* Adds optional hybrid micobin density evaluation above order 70 for
+  `dmicobin()`, `micobinreg()` and `spmicobinreg()`. Exact remains the default.
+* Reports omitted mixture probability when the micobin cutoff is too low.
+
+# cobin 1.0.1.7
 
 * Fixes Student-t coefficient priors in fixed-effect samplers.
 * Preserves supplied spatial `lambda_logprior` and `lambda_max` settings.

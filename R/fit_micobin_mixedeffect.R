@@ -1,7 +1,8 @@
 
 
 fit_micobin_mixedeffect <- function(y, X, Z, priors,
-                                  nburn = 100, nsave = 1000, nthin = 1,  verbose=TRUE){
+                                  nburn = 100, nsave = 1000, nthin = 1, verbose = TRUE,
+                                  h_method = "exact"){
 
   t_start = Sys.time()
   #############################################
@@ -40,11 +41,7 @@ fit_micobin_mixedeffect <- function(y, X, Z, priors,
 
   # Run MCMC
   # pre-calculate h(y, lambda)
-  logh_grid = matrix(0, n, lambda_max)
-  for(l in 1:lambda_max){
-    logh_grid[,l]  = dcobin(y, 0, l, log = TRUE)
-  }
-  lvec = 1:lambda_max
+  logh_grid = .micobin_logh_grid(y, lambda_max, h_method)
 
   # initialize
   ZtKappaX = (t(Z*kappa)%*%X)

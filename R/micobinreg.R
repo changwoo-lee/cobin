@@ -34,8 +34,13 @@
 #' @param priors a list of prior hyperparameters. See Details
 #' @param nburn number of burn-in MCMC iterations.
 #' @param nsave number of posterior samples. Total MCMC iteration is nburn + nsave*nthin
-#' @param psi_fixed logical, fixing psi; experimental
+#' @param psi_fixed Optional fixed value of psi. By default psi is estimated.
 #' @param nthin thin-in rate. Total MCMC iteration is nburn + nsave*nthin
+#' @param h_method Density method as in [dmicobin()]. Hybrid only changes
+#'   orders above 70. Set `priors = list(lambda_max = 140)` for a larger cutoff.
+#'   The likelihood uses unnormalized mixture weights. A warning reports
+#'   omitted probability above 0.0001, averaged over saved draws when
+#'   psi is estimated.
 #'
 #' @import lme4
 #' @import Matrix
@@ -45,6 +50,7 @@
 #' \item{post_save}{a matrix of posterior samples (coda::mcmc) with nsave rows}
 #' \item{loglik_save}{a nsave x n matrix of pointwise log-likelihood values, can be used for WAIC calculation.}
 #' \item{priors}{list of hyperprior information}
+#' \item{h_method}{density method selected for the fit}
 #' \item{nsave}{number of MCMC samples}
 #' \item{t_mcmc}{wall-clock time for running MCMC}
 #' \item{t_premcmc}{wall-clock time for preprocessing before MCMC}
@@ -78,12 +84,14 @@
 micobinreg <- function(formula, data, link = "cobit", contrasts = NULL,
                      priors = list(beta_intercept_scale = 100,
                                    beta_scale = 100, beta_df = Inf),
-                     nburn = 1000, nsave = 1000, nthin = 1, psi_fixed = NULL){
+                     nburn = 1000, nsave = 1000, nthin = 1, psi_fixed = NULL,
+                     h_method = c("exact", "hybrid")){
+  h_method <- match.arg(h_method)
   if(link != "cobit") stop("only supports cobit link")
   if(length(attr(stats::terms(formula, data = data), "offset")))
     stop("formula offsets are not supported by Bayesian regression models")
 
-  isZ = length(lme4::findbars(formula)) > 0
+  isZ = length(reformulas::findbars(formula)) > 0
   if(!isZ){
     # lm object for design matrix constructions
     # method = "model.frame": model fit is not performed
@@ -132,17 +140,17 @@ micobinreg <- function(formula, data, link = "cobit", contrasts = NULL,
   }
   if(!is.null(psi_fixed)){
     if(isZ) stop("psi_fixed is not supported for mixed effect models")
-    return(fit_micobin_fixedeffect_psifixed(y = y, X = X, priors = priors,
-                                             nburn = nburn, nsave = nsave, nthin = nthin, psi_fixed = psi_fixed))
-  }
-  if(!isZ){
+    out = fit_micobin_fixedeffect_psifixed(y = y, X = X, priors = priors,
+                                          nburn = nburn, nsave = nsave, nthin = nthin,
+                                          psi_fixed = psi_fixed, h_method = h_method)
+  }else if(!isZ){
     out = fit_micobin_fixedeffect(y = y, X = X, priors = priors,
-                             nburn = nburn, nsave = nsave, nthin = nthin)
+                                 nburn = nburn, nsave = nsave, nthin = nthin, h_method = h_method)
   }else{
     out = fit_micobin_mixedeffect(y = y, X = X, Z = Z, priors = priors,
-                                          nburn = nburn, nsave = nsave, nthin = nthin)
+                                 nburn = nburn, nsave = nsave, nthin = nthin, h_method = h_method)
   }
-  return(out)
+  .micobin_finish(out, h_method, psi_fixed)
 }
 
 

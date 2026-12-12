@@ -55,11 +55,12 @@ test_that("all spatial sampler variants pass the first adaptive proposal", {
       priors$lambda_grid <- 1:10
     }
     set.seed(4100 + i)
-    invisible(capture.output(fit <- suppressMessages(fitter(
+    cutoff_warning <- if (case$micobin) "lambda_max = 10, posterior mean omitted probability" else NA
+    invisible(capture.output(expect_warning(fit <- suppressMessages(fitter(
       y ~ x, data = data, coords = coords, NNGP = case$nngp,
       nngp.control = list(n.neighbors = 3, ord = order(coords[, 1])),
       priors = priors, nburn = 100, nsave = 5, nthin = 1
-    ))))
+    )), cutoff_warning)))
     draws <- as.matrix(fit$post_save)
     expect_identical(nrow(draws), 5L)
     expect_identical(dim(fit$post_u_save), c(5L, 10L))
@@ -86,7 +87,7 @@ test_that("NNGP micobin adapts with the regression lognormal variance prior", {
   # This valid prior and seed caused negative proposal variance in published
   # v1 and a failure at the first adaptive proposal, iteration 100.
   set.seed(11)
-  invisible(capture.output(fit <- suppressMessages(spmicobinreg(
+  invisible(capture.output(expect_warning(fit <- suppressMessages(spmicobinreg(
     y ~ x, data = fixture$data, coords = fixture$coords, NNGP = TRUE,
     nngp.control = list(n.neighbors = 3, ord = order(fixture$coords[, 1])),
     priors = list(phi_lb = 0.02, phi_ub = 0.02, lambda_max = 10,
@@ -94,7 +95,7 @@ test_that("NNGP micobin adapts with the regression lognormal variance prior", {
                     dnorm(log(v), 3, 0.01, log = TRUE) - log(v)
                   }),
     nburn = 100, nsave = 5, nthin = 1
-  ))))
+  )), "lambda_max = 10, posterior mean omitted probability")))
   expect_identical(nrow(fit$post_save), 5L)
   expect_true(all(is.finite(fit$post_save)))
   expect_true(all(is.finite(fit$post_u_save)))

@@ -13,7 +13,8 @@ micobinreg(
   nburn = 1000,
   nsave = 1000,
   nthin = 1,
-  psi_fixed = NULL
+  psi_fixed = NULL,
+  h_method = c("exact", "hybrid")
 )
 }
 \arguments{
@@ -33,13 +34,20 @@ micobinreg(
 
 \item{nthin}{thin-in rate. Total MCMC iteration is nburn + nsave*nthin}
 
-\item{psi_fixed}{logical, fixing psi; experimental}
+\item{psi_fixed}{Optional fixed value of psi. By default psi is estimated.}
+
+\item{h_method}{Density method as in \code{\link[=dmicobin]{dmicobin()}}. Hybrid only changes
+orders above 70. Set \code{priors = list(lambda_max = 140)} for a larger cutoff.
+The likelihood uses unnormalized mixture weights. A warning reports
+omitted probability above 0.0001, averaged over saved draws when
+psi is estimated.}
 }
 \value{
 Returns list of
 \item{post_save}{a matrix of posterior samples (coda::mcmc) with nsave rows}
 \item{loglik_save}{a nsave x n matrix of pointwise log-likelihood values, can be used for WAIC calculation.}
 \item{priors}{list of hyperprior information}
+\item{h_method}{density method selected for the fit}
 \item{nsave}{number of MCMC samples}
 \item{t_mcmc}{wall-clock time for running MCMC}
 \item{t_premcmc}{wall-clock time for preprocessing before MCMC}

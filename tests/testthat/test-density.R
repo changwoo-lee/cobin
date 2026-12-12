@@ -142,7 +142,7 @@ test_that("finite mixture densities normalize their retained weights", {
   for (r in c(.3, 2, 4)) {
     expected <- (1 + r * (1 - psi) * triangular) / (1 + r * (1 - psi))
     expect_warning(actual <- dmicobin(q, 0, psi, r = r, l_max = 2),
-                   "deviation from truncated and untruncated may be large", fixed = TRUE)
+                   "omitted probability", fixed = TRUE)
     expect_density_close_absolute(actual, expected, tolerance = 2e-13)
   }
   expect_density_close_relative(dmicobin(q, c(-2, 0, 2), 1),
@@ -152,17 +152,17 @@ test_that("finite mixture densities normalize their retained weights", {
 test_that("conditional mixture weights remain stable at extreme parameters", {
   q <- c(.125, .5, .875)
   expect_warning(single <- dmicobin(q, 2, 1e-300, l_max = 1, log = TRUE),
-                 "deviation from truncated and untruncated may be large", fixed = TRUE)
+                 "omitted probability", fixed = TRUE)
   expect_density_close_absolute(single, dcobin(q, 2, 1, log = TRUE))
 
   expect_warning(two <- dmicobin(.125, 0, .5, r = 1e308, l_max = 2),
-                 "deviation from truncated and untruncated may be large", fixed = TRUE)
+                 "omitted probability", fixed = TRUE)
   expect_density_close_relative(two, .5)
 
   # With huge size and psi just below one, conditional weights overwhelmingly
   # favor the final component. Direct pnbinom can return NaN for these valid inputs.
   expect_warning(extreme <- dmicobin(.5, 0, 1 - 1e-15, r = 1e308, l_max = 10),
-                 "deviation from truncated and untruncated may be large", fixed = TRUE)
+                 "omitted probability", fixed = TRUE)
   expect_density_close_relative(extreme, dcobin(.5, 0, 10))
 })
 
@@ -178,7 +178,7 @@ test_that("mixture density and CDF agree after accounting for retained mass", {
                  "l_max may be too small", fixed = TRUE)
   derivative <- (upper - lower) / (2 * h * retained)
   expect_warning(actual <- dmicobin(q, -2, .5, l_max = 10),
-                 "deviation from truncated and untruncated may be large", fixed = TRUE)
+                 "omitted probability", fixed = TRUE)
   expect_density_close_absolute(actual, derivative, tolerance = 2e-8)
 })
 

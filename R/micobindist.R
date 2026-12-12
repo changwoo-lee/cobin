@@ -61,25 +61,30 @@ rmicobin <- function(n, theta, psi, r = 2){
 #'   interpretation of psi.
 #' @param log Logical scalar; return log density if TRUE.
 #' @param l_max Positive integer scalar (default 70), upper bound of lambda.
+#' @param h_method Use exact spline densities (default) or `"hybrid"` for
+#'   faster evaluation at large cutoffs. Hybrid is exact through order 70
+#'   and on the first spline interval at either endpoint. For higher orders
+#'   in the interior it uses a corrected saddlepoint approximation.
 #'
-#' @details Components use the stable spline density in [dcobin()]. The retained
+#' @details The method does not change `l_max`. The retained
 #' negative-binomial weights for lambda = 1 through l_max are normalized to
 #' sum to one, so this density represents the mixture conditional on
 #' \eqn{\lambda \le l_{max}}. The weights and component densities are combined
 #' on the log scale. A warning is issued if the omitted unconditioned mixture
-#' probability exceeds 0.0001. In contrast, [pmicobin()] currently retains
-#' unnormalized weights; for matching inputs, divide its result by
-#' `pnbinom(l_max - 1, r, psi)` to obtain this truncated density's CDF.
+#' probability exceeds 0.0001. [pmicobin()] always uses exact splines
+#' and unnormalized weights. Divide its result by `pnbinom(l_max - 1, r, psi)`
+#' to obtain the CDF of the exact truncated mixture.
 #'
 #' @returns density of \eqn{micobin(\theta, \psi)}
 #' @export
 #'
 #' @examples
-#' hist(rcobin(1000, 2, 3), freq = FALSE)
-#' xgrid = seq(0, 1, length = 500)
-#' lines(xgrid, dcobin(xgrid, 2, 3))
+#' dmicobin(c(0.25, 0.5, 0.75), theta = 2, psi = 0.1,
+#'          l_max = 140, h_method = "hybrid")
 #' 
-dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70) {
+dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70,
+                     h_method = c("exact", "hybrid")) {
+  h_method <- match.arg(h_method)
   check_density_input(x, log)
   n <- length(x)
   if (!is.numeric(psi) || !(length(psi) %in% c(1L, n)) ||
@@ -92,8 +97,7 @@ dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70) {
   first <- dcobin(x, theta, 1L, log = TRUE)
   if (!n) return(first)
   if (l_max == 1L || all(psi == 1)) {
-    if (any(-expm1(r * log(psi)) > 0.0001))
-      warning("psi is small, so that deviation from truncated and untruncated may be large")
+    .micobin_warn_tail(psi, l_max, -expm1(r * log(psi)))
     return(if (log) first else exp(first))
   }
 
@@ -106,14 +110,20 @@ dmicobin <- function(x, theta, psi, r = 2, log = FALSE, l_max = 70) {
   normalizer <- matrixStats::colLogSumExps(terms)
   # This also works when pnbinom cannot evaluate extreme finite parameters.
   log_retained <- pmin(0, r * log(psi) + normalizer)
-  if (any(-expm1(log_retained) > 0.0001))
-    warning("psi is small, so that deviation from truncated and untruncated may be large")
+  .micobin_warn_tail(psi, l_max, -expm1(log_retained))
+  component <- .micobin_log_component(x, theta, l_max, h_method, first)
   terms[1L, ] <- first - normalizer
   for (l in 2:l_max)
-    terms[l, ] <- terms[l, ] - normalizer + dcobin(x, theta, l, log = TRUE)
+    terms[l, ] <- terms[l, ] - normalizer + component(l)
   value <- matrixStats::colLogSumExps(terms)
   value[is.na(x)] <- x[is.na(x)]
   if (log) value else exp(value)
+}
+
+.micobin_warn_tail <- function(psi, l_max, omitted) {
+  if (max(omitted) > 1e-4)
+    warning(sprintf("With l_max = %d, omitted probability = %.5g at psi = %.5g. Consider increasing l_max.",
+                    l_max, max(omitted), min(psi)), call. = FALSE)
 }
 
 #' Cumulative distribution function of micobin (mixture of continuous binomial) distribution

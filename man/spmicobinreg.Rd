@@ -15,7 +15,8 @@ spmicobinreg(
   nngp.control = list(n.neighbors = 15, ord = order(coords[, 1])),
   nburn = 1000,
   nsave = 1000,
-  nthin = 1
+  nthin = 1,
+  h_method = c("exact", "hybrid")
 )
 }
 \arguments{
@@ -40,6 +41,12 @@ spmicobinreg(
 \item{nsave}{number of posterior samples. Total MCMC iteration is nburn + nsave*nthin}
 
 \item{nthin}{thin-in rate. Total MCMC iteration is nburn + nsave*nthin}
+
+\item{h_method}{Density method as in \code{\link[=dmicobin]{dmicobin()}}. Hybrid only changes
+orders above 70. Set \code{priors = list(lambda_max = 140)} for a larger cutoff.
+The likelihood uses unnormalized mixture weights. A warning reports
+omitted probability above 0.0001, averaged over saved draws when
+psi is estimated.}
 }
 \value{
 Returns list of
@@ -47,6 +54,7 @@ Returns list of
 \item{post_u_save}{a matrix of posterior samples (coda::mcmc) of random effects, with nsave rows}
 \item{loglik_save}{a nsave x n matrix of pointwise log-likelihood values, can be used for WAIC calculation.}
 \item{priors}{list of hyperprior information}
+\item{h_method}{density method selected for the fit}
 \item{nsave}{number of MCMC samples}
 \item{t_mcmc}{wall-clock time for running MCMC}
 \item{t_premcmc}{wall-clock time for preprocessing before MCMC}

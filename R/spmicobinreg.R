@@ -35,6 +35,7 @@
 #' @param nburn number of burn-in MCMC iterations.
 #' @param nsave number of posterior samples. Total MCMC iteration is nburn + nsave*nthin
 #' @param nthin thin-in rate. Total MCMC iteration is nburn + nsave*nthin
+#' @inheritParams micobinreg
 #' @import spNNGP
 #' @import lme4
 #' @import fields
@@ -45,6 +46,7 @@
 #' \item{post_u_save}{a matrix of posterior samples (coda::mcmc) of random effects, with nsave rows}
 #' \item{loglik_save}{a nsave x n matrix of pointwise log-likelihood values, can be used for WAIC calculation.}
 #' \item{priors}{list of hyperprior information}
+#' \item{h_method}{density method selected for the fit}
 #' \item{nsave}{number of MCMC samples}
 #' \item{t_mcmc}{wall-clock time for running MCMC}
 #' \item{t_premcmc}{wall-clock time for preprocessing before MCMC}
@@ -67,7 +69,9 @@ spmicobinreg <- function(formula, data, link = "cobit",
                        priors = list(beta_intercept_scale = 10,
                                      beta_scale = 2.5, beta_df = Inf),
                        nngp.control = list(n.neighbors = 15, ord = order(coords[, 1])),
-                       nburn = 1000, nsave = 1000, nthin = 1){
+                       nburn = 1000, nsave = 1000, nthin = 1,
+                       h_method = c("exact", "hybrid")){
+  h_method <- match.arg(h_method)
   if(length(reformulas::findbars(formula)) > 0) stop("only supports spatial random intercept model")
   if(link != "cobit") stop("only supports cobit link")
   if(length(attr(stats::terms(formula, data = data), "offset")))
@@ -161,16 +165,16 @@ spmicobinreg <- function(formula, data, link = "cobit",
   if(!NNGP){
     out = fit_micobin_spatial(y = y, X = X, coords = coords, distmat = distmat,
                             priors = priors,
-                            nburn = nburn, nsave = nsave, nthin = nthin)
+                            nburn = nburn, nsave = nsave, nthin = nthin, h_method = h_method)
     out$coords = coords
   }else{
     out = fit_micobin_spatial_NNGP(y = y, X = X, coords = coords, distmat = distmat,
                                  priors = priors, ord = ord, Nlist = Nlist,
-                                 nburn = nburn, nsave = nsave, nthin = nthin)
+                                 nburn = nburn, nsave = nsave, nthin = nthin, h_method = h_method)
     out$coords = coords
     out$nngp.control = nngp.control
     out$spNNGPfit = spNNGPfit # for prediction in the future
   }
-  return(out)
+  .micobin_finish(out, h_method)
 }
 

@@ -23,12 +23,12 @@ test_that("dense spatial micobin honors a single-component lambda limit", {
   fixture <- spatial_adaptation_fixture()
   nsave <- 200L
   set.seed(4301)
-  invisible(capture.output(fit <- suppressMessages(spmicobinreg(
+  invisible(capture.output(expect_warning(fit <- suppressMessages(spmicobinreg(
     y ~ x, data = fixture$data, coords = fixture$coords,
     priors = list(phi_lb = 0.02, phi_ub = 0.02,
                   lambda_max = 1, psi_ab = c(2, 2)),
     nburn = 0, nsave = nsave, nthin = 1
-  ))))
+  )), "lambda_max = 1 the likelihood favors psi = 1")))
 
   # With lambda_max=1, every latent lambda is 1 and the psi draws are
   # independent Beta(2 + 2*n, 2), regardless of the other model parameters.
@@ -56,6 +56,7 @@ test_that("dense spatial micobin retains the default lambda limit of 70", {
   default <- fit_with_limit(NULL)
   explicit <- fit_with_limit(70)
   expect_identical(default$priors$lambda_max, 70)
+  expect_identical(default$h_method, "exact")
   expect_identical(default$post_save, explicit$post_save)
   expect_identical(default$post_u_save, explicit$post_u_save)
   expect_identical(default$loglik_save, explicit$loglik_save)
@@ -77,8 +78,8 @@ test_that("dense spatial micobin honors lambda limits above 70", {
 
   # Small psi makes components above 70 relevant. The old override produced
   # identical draws for these two limits when the random seed was reset.
-  lower <- fit_with_limit(70)
-  higher <- fit_with_limit(100)
+  expect_warning(lower <- fit_with_limit(70), "lambda_max = 70, posterior mean omitted probability")
+  expect_warning(higher <- fit_with_limit(100), "lambda_max = 100, posterior mean omitted probability")
   expect_true(all(is.finite(higher$post_save)))
   expect_false(identical(lower$post_save, higher$post_save))
 })

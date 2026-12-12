@@ -4,7 +4,15 @@
 \alias{dmicobin}
 \title{Density function of micobin (mixture of continuous binomial) distribution}
 \usage{
-dmicobin(x, theta, psi, r = 2, log = FALSE, l_max = 70)
+dmicobin(
+  x,
+  theta,
+  psi,
+  r = 2,
+  log = FALSE,
+  l_max = 70,
+  h_method = c("exact", "hybrid")
+)
 }
 \arguments{
 \item{x}{Numeric vector of evaluation points. Missing values are preserved;
@@ -20,6 +28,11 @@ interpretation of psi.}
 \item{log}{Logical scalar; return log density if TRUE.}
 
 \item{l_max}{Positive integer scalar (default 70), upper bound of lambda.}
+
+\item{h_method}{Use exact spline densities (default) or \code{"hybrid"} for
+faster evaluation at large cutoffs. Hybrid is exact through order 70
+and on the first spline interval at either endpoint. For higher orders
+in the interior it uses a corrected saddlepoint approximation.}
 }
 \value{
 density of \eqn{micobin(\theta, \psi)}
@@ -32,18 +45,17 @@ Micobin distribution with natural parameter \eqn{\theta} and dispersion \eqn{psi
 so that micobin density is a weighted sum of cobin density with negative binomial weights.
 }
 \details{
-Components use the stable spline density in \code{\link[=dcobin]{dcobin()}}. The retained
+The method does not change \code{l_max}. The retained
 negative-binomial weights for lambda = 1 through l_max are normalized to
 sum to one, so this density represents the mixture conditional on
 \eqn{\lambda \le l_{max}}. The weights and component densities are combined
 on the log scale. A warning is issued if the omitted unconditioned mixture
-probability exceeds 0.0001. In contrast, \code{\link[=pmicobin]{pmicobin()}} currently retains
-unnormalized weights; for matching inputs, divide its result by
-\code{pnbinom(l_max - 1, r, psi)} to obtain this truncated density's CDF.
+probability exceeds 0.0001. \code{\link[=pmicobin]{pmicobin()}} always uses exact splines
+and unnormalized weights. Divide its result by \code{pnbinom(l_max - 1, r, psi)}
+to obtain the CDF of the exact truncated mixture.
 }
 \examples{
-hist(rcobin(1000, 2, 3), freq = FALSE)
-xgrid = seq(0, 1, length = 500)
-lines(xgrid, dcobin(xgrid, 2, 3))
+dmicobin(c(0.25, 0.5, 0.75), theta = 2, psi = 0.1,
+         l_max = 140, h_method = "hybrid")
 
 }
