@@ -27,7 +27,7 @@
 #' \item b_u, Default 1, second parameter of Inverse Gamma prior of u
 #' }
 #'
-#' @param formula an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}" 
+#' @param formula an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}". Formula offsets are not supported.
 #' @param data data frame, list or environment (or object coercible by as.data.frame to a data frame) containing the variables in the model.
 #' @param link character, link function (default "cobit"). Only supports canonical link function "cobit" that is compatible with Kolmogorov-Gamma augmentation. 
 #' @param contrasts an optional list. See the contrasts.arg of \link[stats]{model.matrix.default}.
@@ -80,6 +80,8 @@ micobinreg <- function(formula, data, link = "cobit", contrasts = NULL,
                                    beta_scale = 100, beta_df = Inf),
                      nburn = 1000, nsave = 1000, nthin = 1, psi_fixed = NULL){
   if(link != "cobit") stop("only supports cobit link")
+  if(length(attr(stats::terms(formula, data = data), "offset")))
+    stop("formula offsets are not supported by Bayesian regression models")
 
   isZ = length(lme4::findbars(formula)) > 0
   if(!isZ){

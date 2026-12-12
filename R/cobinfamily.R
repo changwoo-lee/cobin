@@ -24,6 +24,9 @@ cobinfamily <- function (lambda = stop("'lambda' must be specified"), link = "co
   linktemp <- substitute(link)
   if (!is.character(linktemp))
     linktemp <- deparse(linktemp)
+  if (!(linktemp %in% c("cobit", "logit", "probit", "cloglog", "cauchit")) &&
+      is.character(link) && length(link) == 1L)
+    linktemp <- link
   if (linktemp %in% c("logit", "probit", "cloglog", "cauchit"))
     stats <- make.link(linktemp)
   else if (linktemp == "cobit"){
@@ -48,25 +51,34 @@ cobinfamily <- function (lambda = stop("'lambda' must be specified"), link = "co
                        linktemp))
   }
   .Lambda <- lambda
-  env <- new.env(parent = .GlobalEnv)
+  env <- new.env(parent = environment())
   assign(".Lambda", lambda, envir = env)
   variance <- function(mu) Vft(mu)/.Lambda
   validmu <- function(mu) all(mu > 0 & mu < 1)
-  dev.resids <- function(y, mu, wt) 2 * wt * (y * ( bftprimeinv(y) - bftprimeinv(mu) ) - bft(bftprimeinv(y)) + bft(bftprimeinv(mu)) )
+  dev.resids <- function(y, mu, wt) {
+    # Exact endpoint deviance is infinite. Use a consistent interior reference
+    # for this finite surrogate; observations and the IRLS score retain y.
+    reference_y <- y
+    reference_y[y == 0] <- 0.0001
+    reference_y[y == 1] <- 0.9999
+    saturated <- bftprimeinv(reference_y)
+    natural <- bftprimeinv(mu)
+    2 * wt * (reference_y * (saturated - natural) - bft(saturated) + bft(natural))
+  }
   aic <- function(y, n, mu, wt, dev) {
-    -2 * sum(dcobin(y, bftprimeinv(mu), .Lambda, log = TRUE) * wt)
+    keep <- wt > 0
+    -2 * sum(dcobin(y[keep], bftprimeinv(mu[keep]), .Lambda, log = TRUE) * wt[keep])
   }
   initialize <- expression({
     if (any(y < 0)) stop("negative values not allowed")
     if (any(y > 1)) stop("values greater than 1 not allowed")
     n <- rep(1, nobs)
-    y[y>0.9999] = 0.9999 # This is just for initializaton
-    y[y<0.0001] = 0.0001 # This is just for initializaton
-    mustart <- y
+    mustart <- pmin(0.9999, pmax(0.0001, y))
   })
   simfun <- function(object, nsim) {
     ftd <- fitted(object)
-    rcobin(nsim * length(ftd), bftprimeinv(ftd), .Lambda)
+    n <- nsim * length(ftd)
+    rcobin(n, rep(bftprimeinv(ftd), nsim), rep(.Lambda, n))
   }
   environment(variance) <- environment(validmu) <- environment(dev.resids) <- environment(aic) <- environment(simfun) <- env
   famname <- paste("cobin(", format(lambda), ")", sep = "")

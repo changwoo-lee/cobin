@@ -18,7 +18,7 @@ fit_cobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, Nli
   phi_lb = priors$phi_lb
   phi_ub = priors$phi_ub
   phi_fixed = priors$phi_fixed
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
   
   # Initialize
   beta = rep(0,p)
@@ -94,7 +94,7 @@ fit_cobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, Nli
     linpred = Xbeta + u
     temp = dcobin(y, linpred, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
-    lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
+    lambda = lambda_grid[sample.int(length(lambda_grid), size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))]
     
     # Step 1-2: sample kappa
     kappa = rkgcpp(n, as.numeric(rep(lambda, n)), as.numeric(linpred))

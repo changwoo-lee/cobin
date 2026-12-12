@@ -24,7 +24,7 @@
 #' \item phi_ub, lower bound of uniform prior of \eqn{\phi_u} (inverse range parameter of spatial random effect). Can be same as phi_lb
 #' }
 #'
-#' @param formula an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}" 
+#' @param formula an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}". Formula offsets are not supported.
 #' @param data data frame, list or environment (or object coercible by as.data.frame to a data frame) containing the variables in the model.
 #' @param link character, link function (default "cobit"). Only supports canonical link function "cobit" that is compatible with Kolmogorov-Gamma augmentation. 
 #' @param coords a n x 2 matrix of Euclidean coordinates
@@ -70,6 +70,8 @@ spcobinreg <- function(formula, data, link = "cobit",
                      nburn = 1000, nsave = 1000, nthin = 1){
   if(length(reformulas::findbars(formula)) > 0) stop("only supports spatial random intercept model")
   if(link != "cobit") stop("only supports cobit link")
+  if(length(attr(stats::terms(formula, data = data), "offset")))
+    stop("formula offsets are not supported by Bayesian regression models")
 
   # lm object for design matrix constructions
   # method = "model.frame": model fit is not performed
@@ -102,7 +104,8 @@ spcobinreg <- function(formula, data, link = "cobit",
     priors$lambda_logprior = log(lambda_grid) + lfactorial(lambda_grid) - lfactorial(lambda_grid+4) + log(36)
   }
   if(any(y == 0) || any(y == 1)){
-    if(priors$lambdagrid != 1) stop("y must be strictly between 0 and 1, unless lambda is fixed as 1")
+    if(length(lambda_grid) != 1L || is.na(lambda_grid) || lambda_grid != 1)
+      stop("y must be strictly between 0 and 1, unless lambda is fixed as 1")
   }
 
   if(is.null(priors$logprior_sigma.sq)){

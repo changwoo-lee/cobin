@@ -19,7 +19,7 @@ spcobinreg(
 )
 }
 \arguments{
-\item{formula}{an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}"}
+\item{formula}{an object of class "\link[stats]{formula}" or a two-sided linear formula object describing both the fixed-effects and random-effects part of the model; see "\link[lme4]{lmer}". Formula offsets are not supported.}
 
 \item{data}{data frame, list or environment (or object coercible by as.data.frame to a data frame) containing the variables in the model.}
 

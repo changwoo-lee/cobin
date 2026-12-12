@@ -10,27 +10,23 @@ using namespace Rcpp;
 #define TRUNC      0.050239
 
 //----------------------------------------------------------------
-// Function: a_coef
+// Function: a_coef_ratio
 //
-// Computes the coefficient a_n(x) 
+// Computes a_n(x)/a_0(x). The common leading coefficient cancels from
+// alternating-series acceptance bounds; forming it directly can underflow
+// to zero for concentrated draws and silently accept the wrong proposal.
 //----------------------------------------------------------------
-double a_coef(int n, double xval) {
+double a_coef_ratio(int n, double xval) {
+  if(n == 0) return 1.0;
+  const double order = double(n);
   if(xval > TRUNC) {
-    double relval = std::pow(MATH_PI, 2) * std::pow(n + 1, 2);
-    return 4.0 * relval * std::exp(-2.0 * relval * xval);
-  } else {
-    double relval = std::pow(n + 1, 2);
-    if(std::isnan(relval)) Rcpp::stop("NaN encountered in a_coef");
-    if(n % 2 == 0) { // even
-      return std::pow(2.0 * MATH_PI, -0.5) / 4.0 *
-        std::pow(xval, -2.5) * relval *
-        std::exp(-relval / (8.0 * xval));
-    } else { // odd
-      return std::pow(2.0 * MATH_PI, -0.5) *
-        std::pow(xval, -1.5) *
-        std::exp(- (n * n) / (8.0 * xval));
-    }
+    return (order + 1) * (order + 1) *
+      std::exp(-2.0 * MATH_PI2 * order * (order + 2) * xval);
   }
+  if(n % 2 == 0)
+    return (order + 1) * (order + 1) *
+      std::exp(-order * (order + 2) / (8.0 * xval));
+  return 4.0 * xval * std::exp(-(order * order - 1) / (8.0 * xval));
 }
 
 
@@ -111,6 +107,18 @@ double rgig_negonehalf(double a, double b);
 
 // Forward declaration
 double rkg_one_zero();
+double rinvgauss(double mu, double lambda);
+
+// If K~GIG(-3/2,z^2,1/4), then H=z*K~GIG(-3/2,z,z/4).
+// Sample this rescaled proposal using the same exact half-integer mixture.
+// Its inverse-Gaussian means are 2 and 1/2, so neither z^2 nor 2*z is formed.
+double rkg_left_proposal(double z) {
+  const double w = 1.0 / (1.0 + 2.0 / z);
+  const double exponential = R::rgamma(1.0, 8.0 / z);
+  const double reciprocal = R::runif(0.0, 1.0) < w ?
+    rinvgauss(2.0, z) : 1.0 / rinvgauss(0.5, z / 4.0);
+  return (1.0 / (reciprocal + exponential)) / z;
+}
 
 //----------------------------------------------------------------
 // Function: rkg_one
@@ -122,12 +130,15 @@ double rkg_one(double z) {
     return rkg_one_zero();
   }
   z = std::fabs(z);
-  double logp = std::log(z + 2.0) - z / 2.0 +
-    std::log(pgig_negonehalf(TRUNC, z * z, 0.25));
-  double k = 2.0 * MATH_PI2 + (z * z) / 2.0;
-  double logq = std::log(4.0 * MATH_PI2) - k * TRUNC - std::log(k);
-  double q_over_p_plus_q = (z < 200.0) ? std::exp(logq - log_sum_exp(logp, logq))
-    : 0.0;
+  double k = 0.0;
+  double q_over_p_plus_q = 0.0;
+  if(z < 200.0) {
+    const double logp = std::log(z + 2.0) - z / 2.0 +
+      std::log(pgig_negonehalf(TRUNC, z * z, 0.25));
+    k = 2.0 * MATH_PI2 + (z * z) / 2.0;
+    const double logq = std::log(4.0 * MATH_PI2) - k * TRUNC - std::log(k);
+    q_over_p_plus_q = std::exp(logq - log_sum_exp(logp, logq));
+  }
 
   double propval = 0.0;
   while(true) {
@@ -140,23 +151,22 @@ double rkg_one(double z) {
     } else {
       propval = 1.0;
       while(propval > TRUNC) {
-        propval = rgig_negonehalf(z * z, 0.25);
+        propval = rkg_left_proposal(z);
       }
       if(std::isnan(propval) || propval <= 0.0)
         Rcpp::stop("Invalid propval in rkg_one (left branch)");
     }
 
-    double s = a_coef(0, propval);
-    if(std::isnan(s)) Rcpp::stop("s is NaN in rkg_one");
-    double y = R::runif(0.0, 1.0) * s;
+    double s = 1.0;
+    double y = R::runif(0.0, 1.0);
     int n = 0;
     while(true) {
       n++;
       if(n % 2 == 1) { // odd term
-        s -= a_coef(n, propval);
+        s -= a_coef_ratio(n, propval);
         if(y <= s) break;
       } else {         // even term
-        s += a_coef(n, propval);
+        s += a_coef_ratio(n, propval);
         if(y > s) break;
       }
     }
@@ -193,17 +203,16 @@ double rkg_one_zero() {
         Rcpp::stop("Invalid propval in rkg_one_zero (left branch)");
     }
 
-    double s = a_coef(0, propval);
-    if(std::isnan(s)) Rcpp::stop("s is NaN in rkg_one_zero");
-    double y = R::runif(0.0, 1.0) * s;
+    double s = 1.0;
+    double y = R::runif(0.0, 1.0);
     int n = 0;
     while(true) {
       n++;
       if(n % 2 == 1) {
-        s -= a_coef(n, propval);
+        s -= a_coef_ratio(n, propval);
         if(y <= s) break;
       } else {
-        s += a_coef(n, propval);
+        s += a_coef_ratio(n, propval);
         if(y > s) break;
       }
     }
@@ -315,14 +324,23 @@ NumericVector rkgcpp(int n, NumericVector b, NumericVector c) {
 double rinvgauss(double mu, double lambda) {
   double u = R::rnorm(0.0, 1.0);
   double y = u * u;
-  double x = mu + (mu * mu * y) / (2.0 * lambda) -
-    (mu / (2.0 * lambda)) *
-    std::sqrt(4.0 * mu * lambda * y + mu * mu * y * y);
-  if(R::runif(0.0, 1.0) <= mu / (mu + x)) {
-    return x;
+  const double t = y == 0.0 ? 0.0 : (mu / lambda) * (y / 2.0);
+  // Rationalize 1+t-sqrt(t*(t+2)); scaling the large-t branch also avoids
+  // overflowing its square or denominator. x/mu is the acceptance ratio's
+  // only required scale, so mu^2 and mu*lambda are unnecessary.
+  double ratio, x;
+  if(t > 1.0) {
+    const double inverse = 1.0 / t;
+    const double denominator = 1.0 + inverse + std::sqrt(1.0 + 2.0 * inverse);
+    ratio = inverse / denominator;
+    // mu/t=2*lambda/y keeps the small root when t itself overflows.
+    x = (lambda / y) * (2.0 / denominator);
   } else {
-    return (mu * mu) / x;
+    ratio = 1.0 / (1.0 + t + std::sqrt(t) * std::sqrt(t + 2.0));
+    x = mu * ratio;
   }
+  if(R::runif(0.0, 1.0) <= 1.0 / (1.0 + ratio)) return x;
+  return mu / ratio;
 }
 
 //----------------------------------------------------------------

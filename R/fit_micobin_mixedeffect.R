@@ -16,7 +16,7 @@ fit_micobin_mixedeffect <- function(y, X, Z, priors,
   psi_ab = priors$psi_ab
   a_u = priors$a_u
   b_u = priors$b_u
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
 
   # Initialize
   beta = rep(0,p)
@@ -66,10 +66,8 @@ fit_micobin_mixedeffect <- function(y, X, Z, priors,
 
     # Step 1-1: sample lambda
     linpred = as.numeric(Xbeta + Zu)
-    temp = (dcobin(y, linpred, 1L, log = TRUE) + log1p(-psi)) %*% t(lvec)
-    lambda_logprobs = temp + logh_grid - matrix(log(1-psi), n, lambda_max) + matrix(log(lvec), n, lambda_max, byrow = T) + matrix(2*log(psi), n, lambda_max) # last term does not matter but included for log-likelihood calculation
-    loglik = matrixStats::rowLogSumExps(lambda_logprobs) # sum over lambda
-    lambda_probs = exp(lambda_logprobs - loglik) # logsumexp
+    lambda_logprobs = .sampler_micobin_logweights(y, linpred, psi, logh_grid)
+    lambda_probs = exp(lambda_logprobs - matrixStats::rowLogSumExps(lambda_logprobs))
     lambda = sample.rowwise(lambda_probs)
 
     # Step 1-2: sample kappa
@@ -109,7 +107,7 @@ fit_micobin_mixedeffect <- function(y, X, Z, priors,
     uvar = 1/rgamma(1, shape = a_u + ncol(Z)/2, rate = b_u + sum(u^2)/2)
 
     # step 3: sample psi
-    psi = rbeta(1, psi_ab[1] + 2*n, psi_ab[2] - n + sum(lambda))
+    psi = rbeta(1, psi_ab[1] + 2*n, psi_ab[2] + sum(lambda - 1))
 
 
 
@@ -119,7 +117,7 @@ fit_micobin_mixedeffect <- function(y, X, Z, priors,
       u_save[isave,] = u
       uvar_save[isave] = uvar
       psi_save[isave,] = psi
-      loglik_save[isave,] = as.numeric(loglik)
+      loglik_save[isave,] = .sampler_micobin_loglik(y, Xbeta + Zu, psi, logh_grid)
       isave = isave + 1
     }
   }

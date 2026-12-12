@@ -5,7 +5,7 @@ qcb <- function(p, theta){
     stop("length of p and theta must be the same, or theta has length 1")
   }
   theta = array(theta,length(p))
-  zeroidx = which(abs(theta) < 1e-12)
+  zeroidx = which(abs(theta) <= 1e-12)
   posidx = which(theta > 1e-12)
   negidx = which(theta < -1e-12)
   out = numeric(length(p))

@@ -34,7 +34,13 @@ bft <- function(x){
 bftprime = function(x){
   #out = 1/(1-exp(-x))-1/x
   out = -1/expm1(-x)-1/x
-  out[x==0] = 0.5
+  # The reciprocal terms cancel near zero. Evaluate their analytic limit
+  # and Taylor series there, including the x=0 value of 1/2.
+  nearzeroidx = which(abs(x) < 0.1)
+  z = x[nearzeroidx]
+  z2 = z^2
+  out[nearzeroidx] = 0.5 + z * (1/12 - z2 *
+    (1/720 - z2 * (1/30240 - z2/1209600)))
   out
 }
 

@@ -16,7 +16,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
   lambda_logprior = priors$lambda_logprior
   a_u = priors$a_u
   b_u = priors$b_u
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
 
   # Initialize
   beta = rep(0,p)
@@ -70,7 +70,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
     linpred = as.numeric(Xbeta + Zu)
     temp = dcobin(y, linpred, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
-    lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
+    lambda = lambda_grid[sample.int(length(lambda_grid), size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))]
 
     # Step 1-2: sample kappa
     kappa = rkgcpp(n, as.numeric(rep(lambda, n)), as.numeric(linpred))
@@ -116,7 +116,7 @@ fit_cobin_mixedeffect <- function(y, X, Z, priors,
       u_save[isave,] = u
       uvar_save[isave] = uvar
       lambda_save[isave,] = lambda
-      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*dcobin(y, Xbeta, 1L, log = TRUE))
+      loglik_save[isave,] = as.numeric(logh_grid[,which(lambda==lambda_grid)] + lambda*dcobin(y, as.numeric(Xbeta + Zu), 1L, log = TRUE))
       isave = isave + 1
     }
   }

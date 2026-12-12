@@ -17,7 +17,7 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
   phi_lb = priors$phi_lb
   phi_ub = priors$phi_ub
   phi_fixed = priors$phi_fixed
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
 
   # Initialize
   beta = rep(0,p)
@@ -90,10 +90,8 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
 
     # Step 1-1: sample lambda
     linpred = Xbeta + u
-    temp = (dcobin(y, linpred, 1L, log = TRUE) + log1p(-psi)) %*% t(lvec)
-    lambda_logprobs = temp + logh_grid - matrix(log(1-psi), n, lambda_max) + matrix(log(lvec), n, lambda_max, byrow = T) + matrix(2*log(psi), n, lambda_max) # last term does not matter but included for log-likelihood calculation
-    loglik = matrixStats::rowLogSumExps(lambda_logprobs) # sum over lambda
-    lambda_probs = exp(lambda_logprobs - loglik) # logsumexp
+    lambda_logprobs = .sampler_micobin_logweights(y, linpred, psi, logh_grid)
+    lambda_probs = exp(lambda_logprobs - matrixStats::rowLogSumExps(lambda_logprobs))
     lambda = sample.rowwise(lambda_probs)
 
     # Step 1-2: sample kappa
@@ -235,7 +233,7 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
     u = mu + as.numeric(spam::backsolve(QplusKappachol, rnorm(n)))
     
     #sample psi
-    psi = rbeta(1, psi_ab[1] + 2*n, psi_ab[2] - n + sum(lambda))
+    psi = rbeta(1, psi_ab[1] + 2*n, psi_ab[2] + sum(lambda - 1))
 
 
     # save
@@ -245,7 +243,7 @@ fit_micobin_spatial_NNGP <- function(y, X, coords, distmat, priors, ord = ord, N
       sigma.sq_save[isave,] = sigma.sq
       phi_save[isave,] = phi
       psi_save[isave,] = psi
-      loglik_save[isave,] = as.numeric(loglik)
+      loglik_save[isave,] = .sampler_micobin_loglik(y, Xbeta + u, psi, logh_grid)
       isave = isave + 1
     }
   }

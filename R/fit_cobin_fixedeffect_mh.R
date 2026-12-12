@@ -13,7 +13,7 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
   beta_scale = priors$beta_scale
   lambda_grid = priors$lambda_grid
   lambda_logprior = priors$lambda_logprior
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
   
   # Initialize
   beta = rep(0,p)
@@ -39,7 +39,8 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
   MH_eps = 0.001
   MH_s_d = (2.38)^2/p 
   C0 = MH_s_d*diag(p) 
-  start_adapt = 100 # adapt after 100 iterations
+  start_adapt = 100 # first proposal using the adaptive covariance
+  adaptation = NULL
   
   
   t_end = Sys.time()
@@ -59,7 +60,7 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
     # Step 1-1: sample lambda
     temp = dcobin(y, Xbeta, 1L, log = TRUE) %*% t(lambda_grid)
     lambda_logprobs = colSums(temp) + colsum_logh_grid + lambda_logprior
-    lambda = sample(lambda_grid, size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))
+    lambda = lambda_grid[sample.int(length(lambda_grid), size = 1, prob = exp(lambda_logprobs - matrixStats::logSumExp(lambda_logprobs) ))]
     
     # Step 1-2: sample beta
     if(imcmc < start_adapt){
@@ -68,7 +69,8 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
       beta_star = beta + as.numeric(spam::rmvnorm(1, rep(0,p), Ct))
     }
     Xbeta_star = X%*%beta_star
-    acc_ratio = #sum(dnorm(beta_star, rep(0,p), beta_s, log = T) - dnorm(beta, rep(0,p), beta_s, log = T)) + # uniform prior on rho
+    acc_ratio = .sampler_log_beta_prior(beta_star, beta_s, beta_df) -
+      .sampler_log_beta_prior(beta, beta_s, beta_df) +
       lambda*sum(dcobin(y, Xbeta_star, 1L, log = TRUE) -
                    dcobin(y, Xbeta, 1L, log = TRUE)) # likelihood; base density cancels
     
@@ -78,22 +80,11 @@ fit_cobin_fixedeffect_mh <- function(y, X, Z, priors,
       acc_save[imcmc] = 1
     }
     
-    # mut and Ct are recursively updated
-    
-    if(imcmc == 1){
-      mut = beta
-      Ct = MH_s_d*MH_eps
-    }else{
-      tmpmu = (mut*(imcmc-1)+beta)/imcmc
-      # eq (3) of Haario et al. 2001
-      Ct = (imcmc-1)*Ct/imcmc+MH_s_d/imcmc*(imcmc*tcrossprod(mut)-
-                                              (imcmc+1)*tcrossprod(tmpmu) +
-                                              tcrossprod(beta)+
-                                              MH_eps*diag(p))
-      mut = tmpmu
-    }
-    
-    
+    # Include rejected repeats in the centered sample-covariance update.
+    adaptation = .spatial_adaptation_update(adaptation, beta,
+      scale = MH_s_d, epsilon = MH_eps)
+    Ct = adaptation$covariance
+
     # save
     if((imcmc > nburn)&&((imcmc-nburn)%%nthin==0)){
       beta_save[isave,] = beta

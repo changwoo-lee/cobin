@@ -11,9 +11,9 @@ fit_cobin_fixedeffect_lambdafixed <- function(y, X, Z, priors, lambda_fixed,
   beta_df = priors$beta_df
   beta_intercept_scale = priors$beta_intercept_scale
   beta_scale = priors$beta_scale
-  lambda_grid = priors$lambda_grid
+  lambda_grid = lambda_fixed
   lambda_logprior = priors$lambda_logprior
-  beta_s = c(beta_intercept_scale, rep(beta_scale,p-1))
+  beta_s = .sampler_beta_scales(X, beta_intercept_scale, beta_scale)
   
   # Initialize
   beta = rep(0,p)

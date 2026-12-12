@@ -37,8 +37,11 @@ glm.cobin <- function (formula, data, weights, subset, na.action, start = NULL,
                        lambda_list = 1:70, link = "cobit", verbose = TRUE)
 {
 
-  link <- substitute(link)
-  fam0 <- do.call("cobinfamily",list(lambda = 1, link = link)) # initial lambda
+  link_expression <- substitute(link)
+  if (is.symbol(link_expression) && as.character(link_expression) %in%
+      c("cobit", "logit", "probit", "cloglog", "cauchit"))
+    link <- as.character(link_expression)
+  fam0 <- cobinfamily(lambda = 1, link = link) # initial lambda
 
   mf <- Call <- match.call()
   m <- match(c("formula", "data", "subset", "weights", "na.action",
@@ -81,17 +84,20 @@ glm.cobin <- function (formula, data, weights, subset, na.action, start = NULL,
                                                     1), intercept = attr(Terms, "intercept") > 0)
   if(!fit$converge) stop("algorithm (stats::glm.fit) not converged")
   #####################
-  betahat = fit$coefficients
-  # find lambda that minimizes logliklihood
+  # Fitted means include the formula offset and the selected link function.
+  # Zero-weight observations contribute no likelihood, including at endpoints.
+  keep <- w > 0
+  theta_hat <- bftprimeinv(fit$fitted.values[keep])
+  # Find lambda that maximizes the weighted log likelihood.
   ll_save = numeric(length(lambda_list))
   for (l in 1:length(lambda_list)) { # can be parallelized
-    ll_save[l] <- sum(dcobin(Y, bftprimeinv(fit$family$linkinv(X%*%betahat)), lambda_list[l], log = T))
+    ll_save[l] <- sum(w[keep] * dcobin(Y[keep], theta_hat, lambda_list[l], log = TRUE))
   }
   # find lambda
   lambdahat <- lambda_list[which.max(ll_save)]
   if(verbose) print(paste0("Among lambda_list (default 1,...,70), MLE of lambda (inverse dispersion parameter) = ",lambdahat))
   ####################
-  fam <- do.call("cobinfamily",list(lambda = lambdahat, link = link))
+  fam <- cobinfamily(lambda = lambdahat, link = link)
   ####################
   if (any(Y == 0) || any(Y==1)) warning("Response has bounary values (0 or 1), results should be interpreted as quasi-MLE unless lambda = 1")
   
